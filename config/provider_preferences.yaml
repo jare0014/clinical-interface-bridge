@@ -1,0 +1,98 @@
+# Clinical Interface Bridge: Provider Preference Matrix Configuration
+# Schema: Version 1.0 (Clinical Interoperability Sandbox)
+# Purpose: Governs deterministic pre-filtering and custom local LLM prompt directives
+#          for pre-visit clinical record retrieval across C-CDA and FHIR datastores.
+
+version: "1.0"
+default_profile:
+  lookback_months: 24
+  mandatory_sections:
+    - "allergies"
+    - "medications"
+    - "problem_list"
+  max_vector_chunks: 5
+  similarity_threshold: 0.72
+
+providers:
+  # -------------------------------------------------------------------------
+  # Provider 1: Multiple Sclerosis & Neuro-Immunology
+  # -------------------------------------------------------------------------
+  "1234567890":
+    name: "Dr. Marcus Welch, MD"
+    subspecialty: "Multiple Sclerosis & Neuro-Immunology"
+    deterministic_pulls:
+      mandatory_lab_loincs:
+        - code: "18282-4"
+          name: "Oligoclonal Bands in CSF"
+        - code: "18283-2"
+          name: "IgG Index in CSF"
+        - code: "24360-0"
+          name: "Myelin Basic Protein in CSF"
+        - code: "2841-5"
+          name: "Total Protein in CSF"
+        - code: "26477-0"
+          name: "White Blood Cells in CSF"
+      mandatory_radiology_modalities:
+        - "MRI Brain w/wo Contrast"
+        - "MRI Cervical Spine w/wo Contrast"
+        - "MRI Thoracic Spine w/wo Contrast"
+      radiology_lookback_months: 36
+    prompt_directive: >
+      Extract and format all lumbar puncture / CSF findings as an isolated discrete table
+      with exact collection dates, numeric values, and laboratory reference ranges.
+      Explicitly synthesize the timeline of prior Disease-Modifying Therapies (DMTs) such
+      as Ocrevus (ocrelizumab), Tysabri (natalizumab), Kesimpta, Tecfidera, or Copaxone,
+      including discontinuation rationale (e.g., JC virus positivity, breakthrough relapse,
+      adverse effects).
+
+  # -------------------------------------------------------------------------
+  # Provider 2: Headache & Facial Pain
+  # -------------------------------------------------------------------------
+  "9876543210":
+    name: "Dr. Sarah Lin, MD"
+    subspecialty: "Headache Medicine & Facial Pain"
+    deterministic_pulls:
+      mandatory_medication_classes:
+        - "CGRP Inhibitors (Aimovig, Emgality, Ajovy, Nurtec, Qulipta, Vyepti)"
+        - "Triptans (Sumatriptan, Rizatriptan, Zolmitriptan)"
+        - "OnabotulinumtoxinA (Botox for chronic migraine)"
+        - "Anticonvulsant preventatives (Topiramate, Valproic Acid)"
+        - "Beta-blockers (Propranolol, Timolol)"
+        - "Tricyclic Antidepressants (Amitriptyline, Nortriptyline)"
+      mandatory_radiology_modalities:
+        - "MRI Brain"
+        - "MRA Head and Neck"
+        - "MRV Head"
+      radiology_lookback_months: 60
+    prompt_directive: >
+      Catalog every previous preventive medication trial chronologically, detailing maximum
+      dosage reached, trial duration, and explicit reasons for discontinuation (lack of efficacy
+      versus tolerability/side effects). Flag whether prior brain imaging was normal or noted
+      microvascular ischemic changes or white matter hyperintensities.
+
+  # -------------------------------------------------------------------------
+  # Provider 3: Epilepsy & Seizure Disorders
+  # -------------------------------------------------------------------------
+  "1122334455":
+    name: "Dr. David Evans, MD"
+    subspecialty: "Comprehensive Epilepsy"
+    deterministic_pulls:
+      mandatory_lab_loincs:
+        - code: "14830-4" # Levetiracetam [Mass/volume] in Serum or Plasma
+          name: "Levetiracetam (Keppra) Level"
+        - code: "3742-4"  # Lamotrigine [Mass/volume] in Serum or Plasma
+          name: "Lamotrigine (Lamictal) Level"
+        - code: "3432-2"  # Carbamazepine [Mass/volume] in Serum or Plasma
+          name: "Carbamazepine Level"
+      mandatory_diagnostic_procedures:
+        - "Routine EEG"
+        - "Long-Term Video EEG Monitoring (LTM)"
+        - "Ambulatory EEG"
+      mandatory_radiology_modalities:
+        - "MRI Brain Epilepsy Protocol (3T Coronal T2 / FLAIR)"
+      radiology_lookback_months: 84
+    prompt_directive: >
+      Highlight all previous EEG diagnostic conclusions, specifically noting presence of
+      epileptiform discharges, focal slowing, or generalized spike-and-wave patterns.
+      Correlate recent anti-seizure medication (ASM) serum levels with seizure frequency
+      and state the date of the most recently documented seizure.

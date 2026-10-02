@@ -1,0 +1,42 @@
+services:
+  hapi-fhir:
+    image: hapiproject/hapi-fhir-jpaserver-starter:latest
+    container_name: clinical_bridge_hapi_fhir
+    ports:
+      - "8082:8080"
+    environment:
+      - hapi.fhir.server_address=http://localhost:8082/fhir
+      - hapi.fhir.fhir_version=R4
+      - hapi.fhir.cors.allowed_origin=*
+      - SPRING_PROFILES_ACTIVE=h2
+    volumes:
+      - fhir_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/fhir/metadata || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+  mirth-connect:
+    image: nextgenhealthcare/connect:latest
+    container_name: clinical_bridge_mirth
+    ports:
+      - "8081:8080"      # Mirth HTTP web/API
+      - "8443:8443"      # Mirth HTTPS Admin Console
+      - "6661:6661"      # Inbound MLLP Port for ADT Feeds
+      - "6662:6662"      # Inbound MLLP Port for ORU Lab Feeds
+    environment:
+      - VMOPTIONS=-Xmx1024m
+    volumes:
+      - mirth_appdata:/opt/connect/appdata
+      - ./channels:/opt/connect/channels_export:ro
+    depends_on:
+      hapi-fhir:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  fhir_data:
+  mirth_appdata:

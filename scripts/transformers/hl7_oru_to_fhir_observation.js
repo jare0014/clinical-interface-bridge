@@ -1,0 +1,164 @@
+/**
+ * Mirth Connect JavaScript Transformer: HL7 v2.x ORU_R01 -> FHIR R4 Observation Resource
+ *
+ * Ingests inbound HL7 v2.5.1 ORU_R01 clinical laboratory results.
+ * Maps OBX observation segments into HL7 FHIR R4 Observation resources.
+ * Evaluates abnormal flags (OBX-8) for critical panic values ('HH', 'LL', 'PANIC')
+ * and triggers notification flags in the channel map.
+ */
+
+function transformORUtoFHIRObservations(msg) {
+    var pid = msg['PID'];
+    var obr = msg['OBR'];
+    var obxList = msg['OBX'];
+
+    // Patient Context
+    var mrn = pid['PID.3']['PID.3.1'].toString();
+
+    // Order Context
+    var placerOrderNumber = obr['OBR.2']['OBR.2.1'].toString();
+    var observationDateTime = obr['OBR.7']['OBR.7.1'].toString(); // YYYYMMDDHHMMSS
+
+    // Format ISO-8601 Timestamp
+    var isoEffectiveDate = new Date().toISOString();
+    if (observationDateTime && observationDateTime.length >= 14) {
+        var y = observationDateTime.substring(0, 4);
+        var m = observationDateTime.substring(4, 6);
+        var d = observationDateTime.substring(6, 8);
+        var hr = observationDateTime.substring(8, 10);
+        var min = observationDateTime.substring(10, 12);
+        var sec = observationDateTime.substring(12, 14);
+        isoEffectiveDate = y + '-' + m + '-' + d + 'T' + hr + ':' + min + ':' + sec + 'Z';
+    }
+
+    var observations = [];
+    var hasCriticalPanicValue = false;
+    var panicAlerts = [];
+
+    // Ensure obxList is iterable (single segment vs multiple segments)
+    var numObx = obxList.length ? obxList.length() : 1;
+
+    for (var i = 0; i < numObx; i++) {
+        var obx = numObx === 1 ? obxList : obxList[i];
+
+        var setID = obx['OBX.1']['OBX.1.1'].toString();
+        var valueType = obx['OBX.2']['OBX.2.1'].toString(); // NM (Numeric) or ST/TX (Text)
+        var loincCode = obx['OBX.3']['OBX.3.1'].toString();
+        var testName = obx['OBX.3']['OBX.3.2'].toString();
+        var codeSystem = obx['OBX.3']['OBX.3.3'].toString() || 'LN';
+
+        var rawValue = obx['OBX.5']['OBX.5.1'].toString();
+        var units = obx['OBX.6']['OBX.6.1'].toString();
+        var refRange = obx['OBX.7']['OBX.7.1'].toString();
+        var abnormalFlag = obx['OBX.8']['OBX.8.1'].toString().toUpperCase();
+        var resultStatus = obx['OBX.11']['OBX.11.1'].toString() || 'F'; // F = Final
+
+        // Check for Panic / Critical Thresholds
+        var isPanic = (abnormalFlag === 'HH' || abnormalFlag === 'LL' || abnormalFlag === 'PANIC' || abnormalFlag === 'CRIT');
+        if (isPanic) {
+            hasCriticalPanicValue = true;
+            panicAlerts.push({
+                mrn: mrn,
+                testName: testName,
+                loincCode: loincCode,
+                value: rawValue,
+                units: units,
+                flag: abnormalFlag,
+                refRange: refRange
+            });
+        }
+
+        // Build FHIR Observation Resource
+        var fhirObservation = {
+            resourceType: "Observation",
+            status: resultStatus === 'F' ? 'final' : 'preliminary',
+            category: [
+                {
+                    coding: [
+                        {
+                            system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                            code: "laboratory",
+                            display: "Laboratory"
+                        }
+                    ]
+                }
+            ],
+            code: {
+                coding: [
+                    {
+                        system: codeSystem === 'LN' ? "http://loinc.org" : "urn:oid:local.lab.codes",
+                        code: loincCode,
+                        display: testName
+                    }
+                ],
+                text: testName
+            },
+            subject: {
+                reference: "Patient?identifier=urn:oid:enterprise.hospital.mrn|" + mrn
+            },
+            effectiveDateTime: isoEffectiveDate,
+            issued: new Date().toISOString()
+        };
+
+        // Value parsing
+        if (valueType === 'NM' && !isNaN(parseFloat(rawValue))) {
+            fhirObservation.valueQuantity = {
+                value: parseFloat(rawValue),
+                unit: units,
+                system: "http://unitsofmeasure.org",
+                code: units
+            };
+        } else {
+            fhirObservation.valueString = rawValue;
+        }
+
+        // Interpretation (Abnormal / Panic Flags)
+        if (abnormalFlag) {
+            var interpCode = abnormalFlag;
+            var interpDisplay = "Abnormal";
+            if (abnormalFlag === 'HH') { interpCode = 'HU'; interpDisplay = 'Significantly high'; }
+            else if (abnormalFlag === 'LL') { interpCode = 'LU'; interpDisplay = 'Significantly low'; }
+            else if (abnormalFlag === 'H') { interpCode = 'H'; interpDisplay = 'High'; }
+            else if (abnormalFlag === 'L') { interpCode = 'L'; interpDisplay = 'Low'; }
+
+            fhirObservation.interpretation = [
+                {
+                    coding: [
+                        {
+                            system: "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                            code: interpCode,
+                            display: interpDisplay
+                        }
+                    ]
+                }
+            ];
+        }
+
+        // Reference Range
+        if (refRange) {
+            fhirObservation.referenceRange = [
+                {
+                    text: refRange
+                }
+            ];
+        }
+
+        observations.push(fhirObservation);
+    }
+
+    // Set Channel Map Variables for Routing & Downstream Destinations
+    channelMap.put('patientMRN', mrn);
+    channelMap.put('hasCriticalPanicValue', hasCriticalPanicValue);
+    channelMap.put('panicAlertDetails', JSON.stringify(panicAlerts));
+    channelMap.put('fhirObservationsJson', JSON.stringify(observations));
+
+    return JSON.stringify(observations);
+}
+
+// Mirth Execution Context Hook
+try {
+    transformORUtoFHIRObservations(msg);
+} catch (err) {
+    logger.error("Error transforming ORU_R01 to FHIR Observation: " + err.message);
+    throw err;
+}

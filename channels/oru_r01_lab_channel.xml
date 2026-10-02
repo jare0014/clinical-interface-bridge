@@ -1,0 +1,129 @@
+<channel version="4.4.1">
+  <id>b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e</id>
+  <nextMetaDataId>3</nextMetaDataId>
+  <name>ORU_R01_Lab_To_FHIR_Observation</name>
+  <description>Listens on MLLP 6662 for HL7 v2.x ORU_R01 lab results, maps OBX observations to FHIR R4 Observations, and isolates panic critical values.</description>
+  <revision>1</revision>
+  <sourceConnector version="4.4.1">
+    <metaDataId>0</metaDataId>
+    <name>MLLP Listener</name>
+    <properties class="com.mirth.connect.connectors.tcp.TcpReceiverProperties" version="4.4.1">
+      <pluginProperties/>
+      <listenerFilterMode>NONE</listenerFilterMode>
+      <responseMode>AUTO_GENERATE</responseMode>
+      <checkFileAge>false</checkFileAge>
+      <fileAge>1000</fileAge>
+      <serverMode>true</serverMode>
+      <remoteAddress></remoteAddress>
+      <remotePort></remotePort>
+      <overrideLocalBinding>false</overrideLocalBinding>
+      <reconnectInterval>5000</reconnectInterval>
+      <receiveTimeout>0</receiveTimeout>
+      <bufferSize>65536</bufferSize>
+      <maxConnections>10</maxConnections>
+      <keepConnectionOpen>true</keepConnectionOpen>
+      <dataTypeBinary>false</dataTypeBinary>
+      <charsetEncoding>UTF-8</charsetEncoding>
+      <respondOnNewConnection>0</respondOnNewConnection>
+      <responseAddress></responseAddress>
+      <responsePort></responsePort>
+      <localAddress>0.0.0.0</localAddress>
+      <localPort>6662</localPort>
+    </properties>
+    <transformer version="4.4.1">
+      <elements>
+        <step>
+          <sequenceNumber>0</sequenceNumber>
+          <name>HL7 ORU to FHIR Observation</name>
+          <script>
+var pid = msg['PID'];
+var obr = msg['OBR'];
+var obx = msg['OBX'];
+
+var mrn = pid['PID.3']['PID.3.1'].toString();
+var loincCode = obx['OBX.3']['OBX.3.1'].toString();
+var testName = obx['OBX.3']['OBX.3.2'].toString();
+var rawValue = obx['OBX.5']['OBX.5.1'].toString();
+var units = obx['OBX.6']['OBX.6.1'].toString();
+var abnormalFlag = obx['OBX.8']['OBX.8.1'].toString().toUpperCase();
+
+var isPanic = (abnormalFlag === 'HH' || abnormalFlag === 'LL');
+channelMap.put('isPanic', isPanic);
+channelMap.put('testName', testName);
+channelMap.put('rawValue', rawValue);
+
+var fhirObs = {
+  resourceType: "Observation",
+  status: "final",
+  code: {
+    coding: [{
+      system: "http://loinc.org",
+      code: loincCode,
+      display: testName
+    }]
+  },
+  subject: {
+    reference: "Patient?identifier=urn:oid:enterprise.hospital.mrn|" + mrn
+  },
+  valueQuantity: {
+    value: parseFloat(rawValue),
+    unit: units,
+    system: "http://unitsofmeasure.org",
+    code: units
+  }
+};
+
+msg = JSON.stringify(fhirObs);
+          </script>
+          <type>JavaScript</type>
+          <data class="map"/>
+        </step>
+      </elements>
+      <inboundDataType>HL7V2</inboundDataType>
+      <outboundDataType>JSON</outboundDataType>
+    </transformer>
+    <filter version="4.4.1">
+      <elements/>
+    </filter>
+    <transportName>TCP Listener</transportName>
+    <mode>SOURCE</mode>
+    <enabled>true</enabled>
+    <waitForPrevious>true</waitForPrevious>
+  </sourceConnector>
+  <destinationConnectors>
+    <connector version="4.4.1">
+      <metaDataId>1</metaDataId>
+      <name>HAPI FHIR REST POST</name>
+      <properties class="com.mirth.connect.connectors.http.HttpDispatcherProperties" version="4.4.1">
+        <pluginProperties/>
+        <destinationConnectorProperties version="4.4.1">
+          <queueEnabled>false</queueEnabled>
+          <retryCount>3</retryCount>
+          <retryIntervalMillis>10000</retryIntervalMillis>
+        </destinationConnectorProperties>
+        <host>http://clinical_bridge_hapi_fhir:8080/fhir/Observation</host>
+        <method>post</method>
+        <headers class="linked-hash-map">
+          <entry>
+            <string>Content-Type</string>
+            <string>application/fhir+json</string>
+          </entry>
+        </headers>
+        <content>${message.rawData}</content>
+        <contentType>application/fhir+json</contentType>
+      </properties>
+      <transformer version="4.4.1">
+        <elements/>
+        <inboundDataType>JSON</inboundDataType>
+        <outboundDataType>JSON</outboundDataType>
+      </transformer>
+      <filter version="4.4.1">
+        <elements/>
+      </filter>
+      <transportName>HTTP Sender</transportName>
+      <mode>DESTINATION</mode>
+      <enabled>true</enabled>
+      <waitForPrevious>true</waitForPrevious>
+    </connector>
+  </destinationConnectors>
+</channel>

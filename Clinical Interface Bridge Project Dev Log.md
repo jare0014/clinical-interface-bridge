@@ -1,0 +1,62 @@
+---
+status: 🟢 Active
+type: ProfessionalDevelopment
+repo: clinical-interface-bridge
+category: Integration Engineering
+---
+
+# Mirth Connect Healthcare Data Ingestion: Dev Log
+
+An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by NextGen Connect (Mirth Connect) and HAPI FHIR JPA Server.
+
+## 🎯 Project Objectives
+- [x] Scaffold local Docker Compose orchestration stack (Mirth Connect 4.4 + HAPI FHIR JPA R4 server). (2026-09-09)
+- [x] Author robust JavaScript transformers for HL7 v2.5.1 ADT -> FHIR Patient resource. (2026-09-09)
+- [x] Author robust JavaScript transformers for HL7 v2.5.1 ORU_R01 -> FHIR Observation with LOINC normalization and panic value alerts. (2026-09-09)
+- [x] Export standard Mirth Connect XML channels for ADT (Port 6661) and ORU Labs (Port 6662). (2026-09-09)
+- [x] Build automated MLLP Python client and synthetic message generator to test ACK/NACK handshakes and FHIR datastore state. (2026-09-09)
+- [x] **Clinical bridge validation and portfolio closeout** (`CIB-CLOSE-20260918`; review status: complete): The scaffold, mock test suite, interview walkthrough, and OAuth specifications are validated and linked in the portfolio. (2026-09-30)
+  - [x] **Codex / Gemini — C1 container verification & unit suite:** Diagnosed host BIOS virtualization gate (`HCS_E_HYPERV_NOT_INSTALLED`); hardened `tests/test_mllp_client.py` for Windows UTF-8 stdout; created zero-dependency standard library unit & mock socket test suite `tests/test_unit_and_mock.py` (12/12 passing). (2026-09-30)
+  - [x] **Codex / Gemini — C2 interview walkthrough:** Prepared comprehensive technical interview guide [[04_Projects/clinical-interface-bridge/Docs/Clinical Interface Bridge Technical Interview Walkthrough|Clinical Interface Bridge Technical Interview Walkthrough]] covering MLLP framing, ACK/NACK mechanics, LOINC/UCUM mappings, panic value filtering, and STAR narratives; linked in `README.md`. (2026-09-30)
+  - [x] **Codex / Gemini — C3 OAuth reference integration:** Curated and formatted [[04_Projects/clinical-interface-bridge/Docs/Epic API Process & Token Architecture|Epic API Process & Token Architecture]] detailing EpicCare Link session models, SMART on FHIR OAuth 2.0 authorization code flows, Refresh Token Rotation (RTR), and RBAC scopes; linked in `README.md`. (2026-09-30)
+  - [x] **User — U1 Verify expected behavior:** Ran `python -m unittest tests/test_unit_and_mock.py -v` confirming all 12 unit and mock socket tests pass; live container run gated behind BIOS virtualization enable. (2026-09-30)
+- [ ] **Inbound C-CDA XML semantic chunking & local vector indexing layer** (`CIB-RAG-20261001`; review status: open): Ingest external C-CDA XML documents, parse section narratives (Radiology/Imaging, Encounter Notes, Problem Lists), and embed them into a local zero-PHI vector store matching incoming specialty referral reasons.
+  - [x] **Gemini — G1 C-CDA XML section parser:** Implemented standard library `xml.etree.ElementTree` parser (`scripts/ccda_parser.py`) extracting structured headers, clinical narrative sections, and discrete observations (LOINCs, RxNorm meds) with full unit test coverage in `tests/test_ccda_parser.py`. (2026-10-02)
+  - [x] **Gemini — G2 Local embedding & vector search harness:** Built offline-first SQLite semantic vector store (`scripts/local_vector_indexer.py`) supporting Ollama embedding generation with deterministic TF-IDF cosine-similarity fallback and zero-cloud-PHI firewall enforcement. (2026-10-02)
+  - [x] **Gemini — G3 Provider preference matrix & deterministic filter:** Built provider preference engine (`scripts/provider_filter.py`) consuming `config/provider_preferences.yaml` to enforce deterministic extraction of CSF LOINCs for MS, preventative meds for headache, and EEG/ASM for epilepsy into a formatted pre-visit staging brief. (2026-10-02)
+  - [ ] **User — U1 Verify expected behavior:** Run `python -m unittest discover -s tests -v` confirming all 24 tests pass (including C-CDA XML parsing, local zero-PHI TF-IDF vector retrieval, Dr. Marcus Welch MS CSF LOINCs, Dr. Sarah Lin headache meds, and Dr. David Evans epilepsy EEG/ASM diagnostic filtering) with zero cloud PHI egress.
+
+
+## 🪵 Development Log
+
+
+### 2026-09-09: Initial Architecture & Scaffolding
+- Initialized project directory structure under `04_Projects/clinical-interface-bridge`.
+- Configured `docker-compose.yml` with:
+  - `hapiproject/hapi-fhir-jpaserver-starter:latest` with H2 persistence on host port 8082 (reassigned from 8080 to prevent conflict with Quant live trading visualizer server).
+  - `nextgenhealthcare/connect:latest` with MLLP ports 6661 (ADT) and 6662 (ORU), web admin on 8443/8081.
+- Implemented `hl7_adt_to_fhir_patient.js`: maps `PID-3` (MRN), `PID-5` (Name), `PID-7` (DOB), `PID-8` (Sex), `PID-11` (Address), and `PID-13` (Phone) into FHIR `Patient`.
+- Implemented `hl7_oru_to_fhir_observation.js`: maps `OBX-3` (LOINC), `OBX-5` (Value), `OBX-6` (UCUM Units), and detects critical panic flags (`OBX-8` == 'HH' / 'LL').
+- Created synthetic HL7 v2.5.1 generator (`tests/generate_synthetic_hl7.py`) and MLLP TCP test harness (`tests/test_mllp_client.py`).
+
+### 2026-09-12: Port Collision Audit & Reassignment
+- Identified host port conflict with the Quant automated trading visualizer server (`http://localhost:8080`).
+- Reassigned HAPI FHIR JPA host port mapping from `8080:8080` to `8082:8080` in `docker-compose.yml`.
+- Updated test harness default (`tests/test_mllp_client.py --fhir-url http://localhost:8082/fhir`) and repository documentation (`README.md`).
+- Confirmed internal docker bridge network continues to route Mirth Connect channel HTTP post destinations via `http://clinical_bridge_hapi_fhir:8080/fhir` without host-port interference.
+
+### 2026-09-30: Test Suite Hardening, Interview Walkthrough & OAuth Curation
+- Diagnosed Docker Desktop / WSL2 startup failure: host physical BIOS has CPU virtualization disabled (`Wsl/Service/CreateInstance/CreateVm/HCS/HCS_E_HYPERV_NOT_INSTALLED`).
+- Hardened `tests/test_mllp_client.py` with UTF-8 stdout reconfiguration to eliminate Windows `cp1252` encoding crashes on terminal emoji outputs.
+- Developed zero-dependency Python `unittest` suite (`tests/test_unit_and_mock.py`) validating MLLP envelope framing, HL7 ACK status parsing, synthetic v2.5.1 generators, and in-memory multi-threaded mock MLLP TCP socket exchanges (12/12 tests passing).
+- Authored production-grade interview guide `Docs/Clinical Interface Bridge Technical Interview Walkthrough.md` detailing MLLP framing, ACK/NACK delivery guarantees, FHIR R4 semantic mapping, LOINC/UCUM normalization, panic value alerting, and STAR portfolio narratives.
+- Curated `Docs/Epic API Process & Token Architecture.md` from raw triage import into a clean architectural specification covering EpicCare Link session models, SMART on FHIR OAuth 2.0 authorization, Refresh Token Rotation (RTR), and RBAC scopes.
+- Updated `README.md` with links to documentation and testing instructions.
+
+### 2026-10-02: C-CDA XML Section Parser, Zero-PHI Vector Store & Provider Filter
+- Implemented `scripts/ccda_parser.py` extracting structured headers, clinical narrative sections, and discrete observations (LOINCs, RxNorm meds) with full unit test coverage in `tests/test_ccda_parser.py` (6/6 passing).
+- Built `scripts/local_vector_indexer.py`: offline-first SQLite semantic vector indexer supporting local Ollama embeddings with pure Python deterministic TF-IDF cosine-similarity fallback and zero-cloud-PHI firewall protection.
+- Developed `scripts/provider_filter.py` enforcing deterministic extraction against `config/provider_preferences.yaml` (Dr. Marcus Welch MS/CSF LOINCs, Dr. Sarah Lin headache meds, Dr. David Evans epilepsy ASM).
+- Validated end-to-end integration with `tests/test_vector_indexer.py` (6/6 passing, total 24/24 tests passing across project).
+
+

@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <realmCode code="US"/>
+  <typeId root="2.16.840.1.113883.1.3" extension="POCD_HD000040"/>
+  <templateId root="2.16.840.1.113883.10.20.22.1.1"/>
+  <id root="2.16.840.1.113883.19.5" extension="DOC-NEURO-20261001-01"/>
+  <code code="34133-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Summarization of Episode Note"/>
+  <title>Comprehensive Neurological Consultation and Encounter Summary</title>
+  <effectiveTime value="20261001093000"/>
+  <confidentialityCode code="N" codeSystem="2.16.840.1.113883.5.25"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5" extension="PT-98234"/>
+      <patient>
+        <name>
+          <given>Eleanor</given>
+          <family>Vance</family>
+        </name>
+        <administrativeGenderCode code="F" displayName="Female"/>
+        <birthTime value="19880412"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <author>
+    <assignedAuthor>
+      <id root="2.16.840.1.113883.4.6" extension="1234567890"/>
+      <assignedPerson>
+        <name>
+          <given>Marcus</given>
+          <family>Welch</family>
+        </name>
+      </assignedPerson>
+    </assignedAuthor>
+  </author>
+  <component>
+    <structuredBody>
+      <!-- Consultation Note Narrative -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.6.1"/>
+          <code code="11488-4" codeSystem="2.16.840.1.113883.6.1" displayName="Consultation Note"/>
+          <title>Neurology Consultation Note</title>
+          <text>
+            <paragraph>Patient Eleanor Vance is a 38-year-old female presenting for evaluation of subacute paresthesias and optic neuritis. Initial presentation included right-sided Lhermitte sign and persistent numbness in lower extremities. Evaluated for suspected relapsing-remitting multiple sclerosis (RRMS).</paragraph>
+            <paragraph>Prior lumbar puncture was performed in August 2026. CSF analysis demonstrated elevated IgG synthesis and presence of distinct oligoclonal bands not present in matching serum.</paragraph>
+          </text>
+        </section>
+      </component>
+
+      <!-- Problem List -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.5.1"/>
+          <code code="11450-4" codeSystem="2.16.840.1.113883.6.1" displayName="Problem List"/>
+          <title>Active Problem List</title>
+          <text>
+            <list>
+              <item>G35 - Multiple sclerosis, relapsing-remitting</item>
+              <item>H46.9 - Unspecified optic neuritis</item>
+              <item>G43.909 - Migraine without aura, intractable</item>
+            </list>
+          </text>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="G35" codeSystem="2.16.840.1.113883.6.90" displayName="Multiple sclerosis"/>
+              <statusCode code="completed"/>
+            </observation>
+          </entry>
+        </section>
+      </component>
+
+      <!-- Medications -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.1.1"/>
+          <code code="10160-0" codeSystem="2.16.840.1.113883.6.1" displayName="History of Medication Use"/>
+          <title>Medications</title>
+          <text>
+            <table>
+              <tr><th>Medication</th><th>Status</th><th>Rationale / Notes</th></tr>
+              <tr><td>Ocrevus 300mg IV</td><td>Active</td><td>Initiated cycle 1 following baseline labs</td></tr>
+              <tr><td>Topiramate 50mg PO BID</td><td>Active</td><td>Headache preventative</td></tr>
+              <tr><td>Sumatriptan 100mg PO PRN</td><td>Active</td><td>Acute migraine rescue</td></tr>
+            </table>
+          </text>
+          <entry>
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <statusCode code="active"/>
+              <consumable>
+                <manufacturedProduct>
+                  <manufacturedMaterial>
+                    <code code="1873983" codeSystem="2.16.840.1.113883.6.88" displayName="Ocrevus (ocrelizumab) 300 mg/10 mL"/>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+          <entry>
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <statusCode code="active"/>
+              <consumable>
+                <manufacturedProduct>
+                  <manufacturedMaterial>
+                    <code code="202446" codeSystem="2.16.840.1.113883.6.88" displayName="Topiramate 50 MG Oral Tablet"/>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+        </section>
+      </component>
+
+      <!-- Results / Discrete Labs (including CSF LOINCs) -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.3.1"/>
+          <code code="30954-2" codeSystem="2.16.840.1.113883.6.1" displayName="Relevant Diagnostic Tests and Laboratory Results"/>
+          <title>Laboratory Results</title>
+          <text>
+            <table>
+              <tr><th>Test</th><th>LOINC</th><th>Value</th><th>Reference</th></tr>
+              <tr><td>Oligoclonal Bands in CSF</td><td>18282-4</td><td>5 bands (Positive)</td><td>0 bands</td></tr>
+              <tr><td>IgG Index in CSF</td><td>18283-2</td><td>0.88</td><td>0.28 - 0.66</td></tr>
+              <tr><td>Myelin Basic Protein in CSF</td><td>24360-0</td><td>4.2 ng/mL</td><td>&lt; 1.2 ng/mL</td></tr>
+              <tr><td>Total Protein in CSF</td><td>2841-5</td><td>58 mg/dL</td><td>15 - 45 mg/dL</td></tr>
+              <tr><td>White Blood Cells in CSF</td><td>26477-0</td><td>12 /uL</td><td>0 - 5 /uL</td></tr>
+            </table>
+          </text>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="18282-4" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Oligoclonal Bands in CSF"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20260814"/>
+              <value value="Positive (5 bands)" unit="bands"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="18283-2" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="IgG Index in CSF"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20260814"/>
+              <value value="0.88" unit="ratio"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="24360-0" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Myelin Basic Protein in CSF"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20260814"/>
+              <value value="4.2" unit="ng/mL"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="2841-5" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Total Protein in CSF"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20260814"/>
+              <value value="58" unit="mg/dL"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="26477-0" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="White Blood Cells in CSF"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20260814"/>
+              <value value="12" unit="/uL"/>
+            </observation>
+          </entry>
+        </section>
+      </component>
+
+      <!-- Radiology & Diagnostic Imaging Reports -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.10.1"/>
+          <code code="18748-4" codeSystem="2.16.840.1.113883.6.1" displayName="Diagnostic Imaging Report"/>
+          <title>Radiology Report: MRI Brain w/wo Contrast</title>
+          <text>
+            <paragraph>EXAMINATION: MRI Brain with and without intravenous gadolinium contrast.</paragraph>
+            <paragraph>CLINICAL INDICATION: Refractory migraine, subacute paresthesia, rule out demyelinating disease versus aneurysm or vascular malformation.</paragraph>
+            <paragraph>FINDINGS: Multiple Dawson's fingers and callososeptal interface hyperintensities on T2/FLAIR sequences oriented perpendicular to the lateral ventricles. Two active ring-enhancing lesions identified in the left periventricular white matter. No evidence of cerebral aneurysm, arteriovenous malformation, or mass effect.</paragraph>
+            <paragraph>IMPRESSION: Findings fulfill McDonald criteria for dissemination in space and time compatible with active demyelinating disease (Multiple Sclerosis). No intracranial aneurysm.</paragraph>
+          </text>
+        </section>
+      </component>
+
+    </structuredBody>
+  </component>
+</ClinicalDocument>
