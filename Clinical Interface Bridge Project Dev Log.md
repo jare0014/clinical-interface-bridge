@@ -25,6 +25,9 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
   - [x] **Gemini — G2 Local embedding & vector search harness:** Built offline-first SQLite semantic vector store (`scripts/local_vector_indexer.py`) supporting Ollama embedding generation with deterministic TF-IDF cosine-similarity fallback and zero-cloud-PHI firewall enforcement. (2026-10-02)
   - [x] **Gemini — G3 Provider preference matrix & deterministic filter:** Built provider preference engine (`scripts/provider_filter.py`) consuming `config/provider_preferences.yaml` to enforce deterministic extraction of CSF LOINCs for MS, preventative meds for headache, and EEG/ASM for epilepsy into a formatted pre-visit staging brief. (2026-10-02)
   - [ ] **User — U1 Verify expected behavior:** Run `python -m unittest discover -s tests -v` confirming all 24 tests pass (including C-CDA XML parsing, local zero-PHI TF-IDF vector retrieval, Dr. Marcus Welch MS CSF LOINCs, Dr. Sarah Lin headache meds, and Dr. David Evans epilepsy EEG/ASM diagnostic filtering) with zero cloud PHI egress.
+- [ ] **Standalone project repository isolation & cross-repo git firewall** (`CIB-REPO-20261002`; review status: open): Establish standalone Git repository boundary, comprehensive Python/data/cache .gitignore, and clean parent vault detachment.
+  - [x] **Gemini — G1 Standalone repository initialization & clean baseline:** Initialized standalone git repo on branch `main`, expanded `.gitignore` for Python environments, SQLite caches, credentials, and test artifacts, and committed baseline (`797b104`). (2026-10-02)
+  - [ ] **User — U1 Verify expected behavior:** Run `git status` in `04_Projects/clinical-interface-bridge` to confirm branch `main` is clean, and run `git status 04_Projects/clinical-interface-bridge` from vault root to confirm clean isolation without embedded git conflicts.
 
 
 ## 🪵 Development Log
@@ -58,5 +61,10 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
 - Built `scripts/local_vector_indexer.py`: offline-first SQLite semantic vector indexer supporting local Ollama embeddings with pure Python deterministic TF-IDF cosine-similarity fallback and zero-cloud-PHI firewall protection.
 - Developed `scripts/provider_filter.py` enforcing deterministic extraction against `config/provider_preferences.yaml` (Dr. Marcus Welch MS/CSF LOINCs, Dr. Sarah Lin headache meds, Dr. David Evans epilepsy ASM).
 - Validated end-to-end integration with `tests/test_vector_indexer.py` (6/6 passing, total 24/24 tests passing across project).
+
+### 2026-10-02: Standalone Git Repository Boundary & Vault Detachment
+- Configured dedicated `.gitignore` covering Python virtual environments, SQLite WAL stores, test caches, credentials, and OS metadata.
+- Initialized standalone Git repository on branch `main` and created clean initial baseline commit (`797b104`).
+- Updated parent Obsidian vault `.gitignore` and untracked cached files to eliminate embedded Git repository conflicts and enable concurrent multi-project execution.
 
 
