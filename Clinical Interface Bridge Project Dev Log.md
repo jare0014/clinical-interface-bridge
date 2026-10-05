@@ -68,3 +68,9 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
 - Updated parent Obsidian vault `.gitignore` and untracked cached files to eliminate embedded Git repository conflicts and enable concurrent multi-project execution.
 
 
+
+
+- [ ] **Qualify local embedding endpoint boundary** (`CIB-EGRESS-20261004`; review status: open): Portfolio audit found current constructor checks URL substrings rather than exact parsed host; localhost.example.invalid is accepted. Offline constructor-only probe; no network/PHI request made.
+  - [x] **Codex — C1 Record source defect and qualify claims:** Inspected local_vector_indexer.py and confirmed lookalike-host acceptance with in-memory SQLite; existing 24 unit/mock tests still pass and do not certify complete egress prevention. README and portfolio guarantees are marked unverified. (2026-10-04)
+  - [ ] **Codex — C2 Proposed repair, not started:** In a dedicated project chat, replace substring validation with an explicit parsed-host/transport policy and cover lookalike hosts, userinfo, redirects and approved loopback endpoints. Do not send real PHI during validation.
+  - [ ] **User — U1 Verify expected behavior:** After a separate fix, run unit tests including lookalike/userinfo host rejection and approved loopback acceptance; confirm the constructor rejects http://localhost.example.invalid:11434 without making a request. Reuse only bounded privacy claims until wider storage/egress review is complete.

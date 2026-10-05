@@ -1,12 +1,14 @@
 # 🏥 Clinical Interface Bridge (`clinical-interface-bridge`)
 
+> **Local verification review (2026-10-04):** Feature documentation does not establish measured performance, production readiness or compliance. Marked claims require primary evidence before public reuse. This local review has not been published.
+
 [![HL7 v2.5.1](https://img.shields.io/badge/HL7-v2.5.1-blue.svg)](https://www.hl7.org/)
 [![FHIR R4](https://img.shields.io/badge/FHIR-R4-firebrick.svg)](https://hl7.org/fhir/R4/)
 [![NextGen Connect](https://img.shields.io/badge/NextGen-Mirth_Connect_4.4-brightgreen.svg)](https://www.nextgen.com/)
 [![HAPI FHIR](https://img.shields.io/badge/HAPI_FHIR-JPA_Server-orange.svg)](https://hapifhir.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A production-grade enterprise clinical integration pipeline connecting legacy hospital EHR feeds (Epic, Cerner, Lab Analyzers) to modern **HL7 FHIR R4** datastores. 
+> **UNVERIFIED PORTFOLIO CLAIM (2026-10-04):** A production-grade enterprise clinical integration pipeline connecting legacy hospital EHR feeds (Epic, Cerner, Lab Analyzers) to modern **HL7 FHIR R4** datastores. 
 
 Built on **NextGen Connect (Mirth Connect)** and **HAPI FHIR JPA Server**, this system ingests raw HL7 v2.5.1 messages over TCP via **MLLP (Minimal Lower Layer Protocol)**, transforms clinical semantics into normalized FHIR JSON resources, handles synchronous `ACK`/`NACK` protocol handshakes, and detects real-time critical panic values with alert routing.
 
