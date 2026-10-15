@@ -49,10 +49,15 @@ function transformORUtoFHIRObservations(msg) {
     var panicAlerts = [];
 
     // Ensure obxList is iterable (handles E4X XMLList, standard Arrays, or single objects)
-    var numObx = (typeof obxList.length === 'function') ? obxList.length() : (obxList.length || 1);
+    var numObx = 1;
+    try {
+        numObx = obxList.length();
+    } catch (e) {
+        numObx = (typeof obxList.length === 'number') ? obxList.length : 1;
+    }
 
     for (var i = 0; i < numObx; i++) {
-        var obx = (typeof obxList.length === 'function' || Array.isArray(obxList)) ? obxList[i] : obxList;
+        var obx = (obxList && typeof obxList[i] !== 'undefined') ? obxList[i] : obxList;
 
         var setID = (obx['OBX.1']['OBX.1.1'].toString() || obx['OBX.1'].toString() || '').trim();
         var valueType = (obx['OBX.2']['OBX.2.1'].toString() || obx['OBX.2'].toString() || 'NM').trim();

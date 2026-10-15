@@ -103,10 +103,15 @@ function transformORUtoFHIRObservations(msg) {
     var panicAlerts = [];
 
     // Ensure obxList is iterable (handles E4X XMLList, standard Arrays, or single objects)
-    var numObx = (typeof obxList.length === &apos;function&apos;) ? obxList.length() : (obxList.length || 1);
+    var numObx = 1;
+    try {
+        numObx = obxList.length();
+    } catch (e) {
+        numObx = (typeof obxList.length === &apos;number&apos;) ? obxList.length : 1;
+    }
 
     for (var i = 0; i &lt; numObx; i++) {
-        var obx = (typeof obxList.length === &apos;function&apos; || Array.isArray(obxList)) ? obxList[i] : obxList;
+        var obx = (obxList &amp;&amp; typeof obxList[i] !== &apos;undefined&apos;) ? obxList[i] : obxList;
 
         var setID = (obx[&apos;OBX.1&apos;][&apos;OBX.1.1&apos;].toString() || obx[&apos;OBX.1&apos;].toString() || &apos;&apos;).trim();
         var valueType = (obx[&apos;OBX.2&apos;][&apos;OBX.2.1&apos;].toString() || obx[&apos;OBX.2&apos;].toString() || &apos;NM&apos;).trim();
