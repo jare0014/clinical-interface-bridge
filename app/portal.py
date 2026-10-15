@@ -5,8 +5,21 @@ FastAPI application providing an authentic, physician- and staff-friendly clinic
 connected dynamically to live HAPI FHIR JPA and Mirth Connect MLLP channels.
 """
 
+import os
+import sys
 import time
+from pathlib import Path
 from typing import Optional
+
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -26,7 +39,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
-fhir_client = FHIRClient(base_url="http://localhost:8082/fhir")
+fhir_client = FHIRClient(base_url="http://127.0.0.1:8082/fhir")
 
 
 @app.get("/", response_class=HTMLResponse)

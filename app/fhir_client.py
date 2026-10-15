@@ -7,16 +7,17 @@ tailored for practice staff and physicians.
 
 import datetime
 import json
+import socket
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 
 class FHIRClient:
-    def __init__(self, base_url: str = "http://localhost:8082/fhir"):
+    def __init__(self, base_url: str = "http://127.0.0.1:8082/fhir"):
         self.base_url = base_url.rstrip("/")
 
-    def _get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _get(self, path: str, params: Optional[Dict[str, Any]] = None, timeout: float = 5.0) -> Dict[str, Any]:
         url = f"{self.base_url}/{path.lstrip('/')}"
         if params:
             query = urllib.parse.urlencode(params)
@@ -30,7 +31,7 @@ class FHIRClient:
             }
         )
         try:
-            with urllib.request.urlopen(req, timeout=5.0) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as e:
             return {"resourceType": "Bundle", "total": 0, "entry": [], "error": str(e)}
@@ -38,7 +39,20 @@ class FHIRClient:
     def check_health(self) -> Dict[str, Any]:
         """Checks connection to HAPI FHIR server."""
         try:
-            meta = self._get("metadata")
+            parsed = urllib.parse.urlparse(self.base_url)
+            host = parsed.hostname or "127.0.0.1"
+            port = parsed.port or 8082
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(0.2)
+            try:
+                s.connect((host, port))
+                s.close()
+            except Exception:
+                return {"online": False, "error": f"Port {port} closed", "baseUrl": self.base_url}
+
+            meta = self._get("metadata", timeout=1.0)
+            if "error" in meta or meta.get("resourceType") != "CapabilityStatement":
+                return {"online": False, "error": meta.get("error", "Invalid CapabilityStatement"), "baseUrl": self.base_url}
             status = meta.get("status", "active")
             fhir_version = meta.get("fhirVersion", "R4")
             software = meta.get("software", {}).get("name", "HAPI FHIR JPA Server")
