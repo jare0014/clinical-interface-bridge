@@ -1,18 +1,36 @@
-<channel version="4.4.1">
+<channel version="4.5.2">
   <id>b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e</id>
-  <nextMetaDataId>3</nextMetaDataId>
+  <nextMetaDataId>1</nextMetaDataId>
   <name>ORU_R01_Lab_To_FHIR_Observation</name>
   <description>Listens on MLLP 6662 for HL7 v2.x ORU_R01 lab results, maps OBX observations to FHIR R4 Observations, and isolates panic critical values.</description>
   <revision>1</revision>
-  <sourceConnector version="4.4.1">
+  <sourceConnector version="4.5.2">
     <metaDataId>0</metaDataId>
     <name>MLLP Listener</name>
-    <properties class="com.mirth.connect.connectors.tcp.TcpReceiverProperties" version="4.4.1">
-      <pluginProperties/>
-      <listenerFilterMode>NONE</listenerFilterMode>
-      <responseMode>AUTO_GENERATE</responseMode>
-      <checkFileAge>false</checkFileAge>
-      <fileAge>1000</fileAge>
+    <properties class="com.mirth.connect.connectors.tcp.TcpReceiverProperties" version="4.5.2">
+      <listenerConnectorProperties version="4.5.2">
+        <host>0.0.0.0</host>
+        <port>6662</port>
+      </listenerConnectorProperties>
+      <sourceConnectorProperties version="4.5.2">
+        <responseVariable>Auto-generate (After source transformer)</responseVariable>
+        <respondAfterProcessing>true</respondAfterProcessing>
+        <processBatch>false</processBatch>
+        <firstResponse>true</firstResponse>
+        <processingThreads>1</processingThreads>
+        <resourceIds class="linked-hash-map">
+          <entry>
+            <string>Default Resource</string>
+            <string>[Default Resource]</string>
+          </entry>
+        </resourceIds>
+        <queueBufferSize>0</queueBufferSize>
+      </sourceConnectorProperties>
+      <transmissionModeProperties class="com.mirth.connect.model.transmission.framemode.FrameModeProperties">
+        <pluginPointName>MLLP</pluginPointName>
+        <startOfMessageBytes>0B</startOfMessageBytes>
+        <endOfMessageBytes>1C0D</endOfMessageBytes>
+      </transmissionModeProperties>
       <serverMode>true</serverMode>
       <remoteAddress></remoteAddress>
       <remotePort></remotePort>
@@ -23,66 +41,332 @@
       <maxConnections>10</maxConnections>
       <keepConnectionOpen>true</keepConnectionOpen>
       <dataTypeBinary>false</dataTypeBinary>
-      <charsetEncoding>UTF-8</charsetEncoding>
+      <charsetEncoding>DEFAULT_ENCODING</charsetEncoding>
       <respondOnNewConnection>0</respondOnNewConnection>
       <responseAddress></responseAddress>
       <responsePort></responsePort>
-      <localAddress>0.0.0.0</localAddress>
-      <localPort>6662</localPort>
     </properties>
-    <transformer version="4.4.1">
+    <transformer version="4.5.2">
       <elements>
-        <step>
-          <sequenceNumber>0</sequenceNumber>
+        <com.mirth.connect.plugins.javascriptstep.JavaScriptStep version="4.5.2">
           <name>HL7 ORU to FHIR Observation</name>
-          <script>
-var pid = msg['PID'];
-var obr = msg['OBR'];
-var obx = msg['OBX'];
+          <sequenceNumber>0</sequenceNumber>
+          <enabled>true</enabled>
+          <script>/**
+ * Mirth Connect JavaScript Transformer: HL7 v2.x ORU_R01 -&gt; FHIR R4 Observation Resource
+ *
+ * Ingests inbound HL7 v2.5.1 ORU_R01 clinical laboratory results.
+ * Maps OBX observation segments into HL7 FHIR R4 Observation resources.
+ * Evaluates abnormal flags (OBX-8) for critical panic values (&apos;HH&apos;, &apos;LL&apos;, &apos;PANIC&apos;)
+ * and triggers notification flags in the channel map.
+ */
 
-var mrn = pid['PID.3']['PID.3.1'].toString();
-var loincCode = obx['OBX.3']['OBX.3.1'].toString();
-var testName = obx['OBX.3']['OBX.3.2'].toString();
-var rawValue = obx['OBX.5']['OBX.5.1'].toString();
-var units = obx['OBX.6']['OBX.6.1'].toString();
-var abnormalFlag = obx['OBX.8']['OBX.8.1'].toString().toUpperCase();
+function transformORUtoFHIRObservations(msg) {
+    var parsedMsg = msg;
+    if (!parsedMsg || typeof parsedMsg[&apos;PID&apos;] === &apos;undefined&apos; || parsedMsg[&apos;PID&apos;].length() === 0) {
+        try {
+            var raw = connectorMessage.getRawData();
+            var props = new Packages.com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DataTypeProperties();
+            var serializer = new Packages.com.mirth.connect.plugins.datatypes.hl7v2.ER7Serializer(props.getSerializerProperties());
+            var xmlStr = serializer.toXML(raw);
+            parsedMsg = new XML(xmlStr);
+        } catch (e) {
+            logger.error(&quot;Fallback parsing failed in ORU transformer: &quot; + e.message);
+        }
+    }
 
-var isPanic = (abnormalFlag === 'HH' || abnormalFlag === 'LL');
-channelMap.put('isPanic', isPanic);
-channelMap.put('testName', testName);
-channelMap.put('rawValue', rawValue);
+    var pid = parsedMsg[&apos;PID&apos;];
+    var obr = parsedMsg[&apos;OBR&apos;];
+    var obxList = parsedMsg[&apos;OBX&apos;];
 
-var fhirObs = {
-  resourceType: "Observation",
-  status: "final",
-  code: {
-    coding: [{
-      system: "http://loinc.org",
-      code: loincCode,
-      display: testName
-    }]
-  },
-  subject: {
-    reference: "Patient?identifier=urn:oid:enterprise.hospital.mrn|" + mrn
-  },
-  valueQuantity: {
-    value: parseFloat(rawValue),
-    unit: units,
-    system: "http://unitsofmeasure.org",
-    code: units
-  }
-};
+    // Patient Context
+    var mrn = pid[&apos;PID.3&apos;][&apos;PID.3.1&apos;].toString();
 
-msg = JSON.stringify(fhirObs);
-          </script>
-          <type>JavaScript</type>
-          <data class="map"/>
-        </step>
+    // Order Context
+    var placerOrderNumber = obr[&apos;OBR.2&apos;][&apos;OBR.2.1&apos;].toString();
+    var observationDateTime = obr[&apos;OBR.7&apos;][&apos;OBR.7.1&apos;].toString(); // YYYYMMDDHHMMSS
+
+    // Format ISO-8601 Timestamp
+    var isoEffectiveDate = new Date().toISOString();
+    if (observationDateTime &amp;&amp; observationDateTime.length &gt;= 14) {
+        var y = observationDateTime.substring(0, 4);
+        var m = observationDateTime.substring(4, 6);
+        var d = observationDateTime.substring(6, 8);
+        var hr = observationDateTime.substring(8, 10);
+        var min = observationDateTime.substring(10, 12);
+        var sec = observationDateTime.substring(12, 14);
+        isoEffectiveDate = y + &apos;-&apos; + m + &apos;-&apos; + d + &apos;T&apos; + hr + &apos;:&apos; + min + &apos;:&apos; + sec + &apos;Z&apos;;
+    }
+
+    var observations = [];
+    var hasCriticalPanicValue = false;
+    var panicAlerts = [];
+
+    // Ensure obxList is iterable (handles E4X XMLList, standard Arrays, or single objects)
+    var numObx = (typeof obxList.length === &apos;function&apos;) ? obxList.length() : (obxList.length || 1);
+
+    for (var i = 0; i &lt; numObx; i++) {
+        var obx = (typeof obxList.length === &apos;function&apos; || Array.isArray(obxList)) ? obxList[i] : obxList;
+
+        var setID = (obx[&apos;OBX.1&apos;][&apos;OBX.1.1&apos;].toString() || obx[&apos;OBX.1&apos;].toString() || &apos;&apos;).trim();
+        var valueType = (obx[&apos;OBX.2&apos;][&apos;OBX.2.1&apos;].toString() || obx[&apos;OBX.2&apos;].toString() || &apos;NM&apos;).trim();
+        var loincCode = (obx[&apos;OBX.3&apos;][&apos;OBX.3.1&apos;].toString() || obx[&apos;OBX.3&apos;].toString() || &apos;&apos;).trim();
+        var testName = (obx[&apos;OBX.3&apos;][&apos;OBX.3.2&apos;].toString() || &apos;&apos;).trim();
+        var codeSystem = (obx[&apos;OBX.3&apos;][&apos;OBX.3.3&apos;].toString() || &apos;LN&apos;).trim();
+
+        var rawValue = (obx[&apos;OBX.5&apos;][&apos;OBX.5.1&apos;].toString() || obx[&apos;OBX.5&apos;].toString() || &apos;&apos;).trim();
+        var units = (obx[&apos;OBX.6&apos;][&apos;OBX.6.1&apos;].toString() || obx[&apos;OBX.6&apos;].toString() || &apos;&apos;).trim();
+        var refRange = (obx[&apos;OBX.7&apos;][&apos;OBX.7.1&apos;].toString() || obx[&apos;OBX.7&apos;].toString() || &apos;&apos;).trim();
+        var abnormalFlag = (obx[&apos;OBX.8&apos;][&apos;OBX.8.1&apos;].toString() || obx[&apos;OBX.8&apos;].toString() || &apos;&apos;).trim().toUpperCase();
+        var resultStatus = (obx[&apos;OBX.11&apos;][&apos;OBX.11.1&apos;].toString() || obx[&apos;OBX.11&apos;].toString() || &apos;F&apos;).trim();
+
+        // Check for Panic / Critical Thresholds
+        var isPanic = (abnormalFlag === &apos;HH&apos; || abnormalFlag === &apos;LL&apos; || abnormalFlag === &apos;PANIC&apos; || abnormalFlag === &apos;CRIT&apos;);
+        if (isPanic) {
+            hasCriticalPanicValue = true;
+            panicAlerts.push({
+                mrn: mrn,
+                testName: testName,
+                loincCode: loincCode,
+                value: rawValue,
+                units: units,
+                flag: abnormalFlag,
+                refRange: refRange
+            });
+        }
+
+        // Build FHIR Observation Resource
+        var fhirObservation = {
+            resourceType: &quot;Observation&quot;,
+            status: resultStatus === &apos;F&apos; ? &apos;final&apos; : &apos;preliminary&apos;,
+            category: [
+                {
+                    coding: [
+                        {
+                            system: &quot;http://terminology.hl7.org/CodeSystem/observation-category&quot;,
+                            code: &quot;laboratory&quot;,
+                            display: &quot;Laboratory&quot;
+                        }
+                    ]
+                }
+            ],
+            code: {
+                coding: [
+                    {
+                        system: codeSystem === &apos;LN&apos; ? &quot;http://loinc.org&quot; : &quot;urn:oid:local.lab.codes&quot;,
+                        code: loincCode,
+                        display: testName
+                    }
+                ],
+                text: testName
+            },
+            subject: {
+                reference: &quot;Patient?identifier=urn:oid:enterprise.hospital.mrn|&quot; + mrn
+            },
+            effectiveDateTime: isoEffectiveDate,
+            issued: new Date().toISOString()
+        };
+
+        // Value parsing
+        if (valueType === &apos;NM&apos; &amp;&amp; !isNaN(parseFloat(rawValue))) {
+            fhirObservation.valueQuantity = {
+                value: parseFloat(rawValue),
+                unit: units,
+                system: &quot;http://unitsofmeasure.org&quot;,
+                code: units
+            };
+        } else {
+            fhirObservation.valueString = rawValue;
+        }
+
+        // Interpretation (Abnormal / Panic Flags)
+        if (abnormalFlag) {
+            var interpCode = abnormalFlag;
+            var interpDisplay = &quot;Abnormal&quot;;
+            if (abnormalFlag === &apos;HH&apos;) { interpCode = &apos;HU&apos;; interpDisplay = &apos;Significantly high&apos;; }
+            else if (abnormalFlag === &apos;LL&apos;) { interpCode = &apos;LU&apos;; interpDisplay = &apos;Significantly low&apos;; }
+            else if (abnormalFlag === &apos;H&apos;) { interpCode = &apos;H&apos;; interpDisplay = &apos;High&apos;; }
+            else if (abnormalFlag === &apos;L&apos;) { interpCode = &apos;L&apos;; interpDisplay = &apos;Low&apos;; }
+
+            fhirObservation.interpretation = [
+                {
+                    coding: [
+                        {
+                            system: &quot;http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation&quot;,
+                            code: interpCode,
+                            display: interpDisplay
+                        }
+                    ]
+                }
+            ];
+        }
+
+        // Reference Range
+        if (refRange) {
+            fhirObservation.referenceRange = [
+                {
+                    text: refRange
+                }
+            ];
+        }
+
+        observations.push(fhirObservation);
+    }
+
+    // Set Channel Map Variables for Routing &amp; Downstream Destinations
+    channelMap.put(&apos;patientMRN&apos;, mrn);
+    channelMap.put(&apos;hasCriticalPanicValue&apos;, hasCriticalPanicValue);
+    channelMap.put(&apos;panicAlertDetails&apos;, JSON.stringify(panicAlerts));
+    channelMap.put(&apos;fhirObservationsJson&apos;, JSON.stringify(observations));
+    if (observations.length &gt; 0) {
+        channelMap.put(&apos;fhirObservationJson&apos;, JSON.stringify(observations[0]));
+    }
+
+    return observations.length &gt; 0 ? JSON.stringify(observations[0]) : &quot;{}&quot;;
+}
+
+// Mirth Execution Context Hook
+try {
+    msg = transformORUtoFHIRObservations(msg);
+} catch (err) {
+    logger.error(&quot;Error transforming ORU_R01 to FHIR Observation: &quot; + err.message);
+    throw err;
+}
+</script>
+        </com.mirth.connect.plugins.javascriptstep.JavaScriptStep>
       </elements>
       <inboundDataType>HL7V2</inboundDataType>
       <outboundDataType>JSON</outboundDataType>
+      <inboundProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DataTypeProperties" version="4.5.2">
+        <serializationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2SerializationProperties" version="4.5.2">
+          <handleRepetitions>true</handleRepetitions>
+          <handleSubcomponents>true</handleSubcomponents>
+          <useStrictParser>false</useStrictParser>
+          <useStrictValidation>false</useStrictValidation>
+          <stripNamespaces>false</stripNamespaces>
+          <segmentDelimiter>\r</segmentDelimiter>
+          <convertLineBreaks>true</convertLineBreaks>
+        </serializationProperties>
+        <deserializationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DeserializationProperties" version="4.5.2">
+          <useStrictParser>false</useStrictParser>
+          <useStrictValidation>false</useStrictValidation>
+          <segmentDelimiter>\r</segmentDelimiter>
+        </deserializationProperties>
+        <batchProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2BatchProperties" version="4.5.2">
+          <splitType>MSH_Segment</splitType>
+          <batchScript></batchScript>
+        </batchProperties>
+        <responseGenerationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2ResponseGenerationProperties" version="4.5.2">
+          <segmentDelimiter>\r</segmentDelimiter>
+          <successfulACKCode>AA</successfulACKCode>
+          <successfulACKMessage></successfulACKMessage>
+          <errorACKCode>AE</errorACKCode>
+          <errorACKMessage>An Error Occurred Processing Message.</errorACKMessage>
+          <rejectedACKCode>AR</rejectedACKCode>
+          <rejectedACKMessage>Message Rejected.</rejectedACKMessage>
+          <msh15ACKAccept>false</msh15ACKAccept>
+          <dateFormat>yyyyMMddHHmmss.SSS</dateFormat>
+        </responseGenerationProperties>
+        <responseValidationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2ResponseValidationProperties" version="4.5.2">
+          <successfulACKCode>AA,CA</successfulACKCode>
+          <errorACKCode>AE,CE</errorACKCode>
+          <rejectedACKCode>AR,CR</rejectedACKCode>
+          <validateMessageControlId>true</validateMessageControlId>
+          <originalMessageControlId>Destination_Encoded</originalMessageControlId>
+          <originalIdMapVariable></originalIdMapVariable>
+        </responseValidationProperties>
+      </inboundProperties>
+      <outboundProperties class="com.mirth.connect.plugins.datatypes.json.JSONDataTypeProperties" version="4.5.2">
+        <batchProperties class="com.mirth.connect.plugins.datatypes.json.JSONBatchProperties" version="4.5.2">
+          <splitType>JavaScript</splitType>
+          <batchScript></batchScript>
+        </batchProperties>
+      </outboundProperties>
     </transformer>
-    <filter version="4.4.1">
+    <responseTransformer version="4.5.2">
+      <elements/>
+      <inboundDataType>HL7V2</inboundDataType>
+      <outboundDataType>HL7V2</outboundDataType>
+      <inboundProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DataTypeProperties" version="4.5.2">
+        <serializationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2SerializationProperties" version="4.5.2">
+          <handleRepetitions>true</handleRepetitions>
+          <handleSubcomponents>true</handleSubcomponents>
+          <useStrictParser>false</useStrictParser>
+          <useStrictValidation>false</useStrictValidation>
+          <stripNamespaces>false</stripNamespaces>
+          <segmentDelimiter>\r</segmentDelimiter>
+          <convertLineBreaks>true</convertLineBreaks>
+        </serializationProperties>
+        <deserializationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DeserializationProperties" version="4.5.2">
+          <useStrictParser>false</useStrictParser>
+          <useStrictValidation>false</useStrictValidation>
+          <segmentDelimiter>\r</segmentDelimiter>
+        </deserializationProperties>
+        <batchProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2BatchProperties" version="4.5.2">
+          <splitType>MSH_Segment</splitType>
+          <batchScript></batchScript>
+        </batchProperties>
+        <responseGenerationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2ResponseGenerationProperties" version="4.5.2">
+          <segmentDelimiter>\r</segmentDelimiter>
+          <successfulACKCode>AA</successfulACKCode>
+          <successfulACKMessage></successfulACKMessage>
+          <errorACKCode>AE</errorACKCode>
+          <errorACKMessage>An Error Occurred Processing Message.</errorACKMessage>
+          <rejectedACKCode>AR</rejectedACKCode>
+          <rejectedACKMessage>Message Rejected.</rejectedACKMessage>
+          <msh15ACKAccept>false</msh15ACKAccept>
+          <dateFormat>yyyyMMddHHmmss.SSS</dateFormat>
+        </responseGenerationProperties>
+        <responseValidationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2ResponseValidationProperties" version="4.5.2">
+          <successfulACKCode>AA,CA</successfulACKCode>
+          <errorACKCode>AE,CE</errorACKCode>
+          <rejectedACKCode>AR,CR</rejectedACKCode>
+          <validateMessageControlId>true</validateMessageControlId>
+          <originalMessageControlId>Destination_Encoded</originalMessageControlId>
+          <originalIdMapVariable></originalIdMapVariable>
+        </responseValidationProperties>
+      </inboundProperties>
+      <outboundProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DataTypeProperties" version="4.5.2">
+        <serializationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2SerializationProperties" version="4.5.2">
+          <handleRepetitions>true</handleRepetitions>
+          <handleSubcomponents>true</handleSubcomponents>
+          <useStrictParser>false</useStrictParser>
+          <useStrictValidation>false</useStrictValidation>
+          <stripNamespaces>false</stripNamespaces>
+          <segmentDelimiter>\r</segmentDelimiter>
+          <convertLineBreaks>true</convertLineBreaks>
+        </serializationProperties>
+        <deserializationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DeserializationProperties" version="4.5.2">
+          <useStrictParser>false</useStrictParser>
+          <useStrictValidation>false</useStrictValidation>
+          <segmentDelimiter>\r</segmentDelimiter>
+        </deserializationProperties>
+        <batchProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2BatchProperties" version="4.5.2">
+          <splitType>MSH_Segment</splitType>
+          <batchScript></batchScript>
+        </batchProperties>
+        <responseGenerationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2ResponseGenerationProperties" version="4.5.2">
+          <segmentDelimiter>\r</segmentDelimiter>
+          <successfulACKCode>AA</successfulACKCode>
+          <successfulACKMessage></successfulACKMessage>
+          <errorACKCode>AE</errorACKCode>
+          <errorACKMessage>An Error Occurred Processing Message.</errorACKMessage>
+          <rejectedACKCode>AR</rejectedACKCode>
+          <rejectedACKMessage>Message Rejected.</rejectedACKMessage>
+          <msh15ACKAccept>false</msh15ACKAccept>
+          <dateFormat>yyyyMMddHHmmss.SSS</dateFormat>
+        </responseGenerationProperties>
+        <responseValidationProperties class="com.mirth.connect.plugins.datatypes.hl7v2.HL7v2ResponseValidationProperties" version="4.5.2">
+          <successfulACKCode>AA,CA</successfulACKCode>
+          <errorACKCode>AE,CE</errorACKCode>
+          <rejectedACKCode>AR,CR</rejectedACKCode>
+          <validateMessageControlId>true</validateMessageControlId>
+          <originalMessageControlId>Destination_Encoded</originalMessageControlId>
+          <originalIdMapVariable></originalIdMapVariable>
+        </responseValidationProperties>
+      </outboundProperties>
+    </responseTransformer>
+    <filter version="4.5.2">
       <elements/>
     </filter>
     <transportName>TCP Listener</transportName>
@@ -91,33 +375,100 @@ msg = JSON.stringify(fhirObs);
     <waitForPrevious>true</waitForPrevious>
   </sourceConnector>
   <destinationConnectors>
-    <connector version="4.4.1">
+    <connector version="4.5.2">
       <metaDataId>1</metaDataId>
       <name>HAPI FHIR REST POST</name>
-      <properties class="com.mirth.connect.connectors.http.HttpDispatcherProperties" version="4.4.1">
-        <pluginProperties/>
-        <destinationConnectorProperties version="4.4.1">
+      <properties class="com.mirth.connect.connectors.http.HttpDispatcherProperties" version="4.5.2">
+        <destinationConnectorProperties version="4.5.2">
           <queueEnabled>false</queueEnabled>
-          <retryCount>3</retryCount>
+          <sendFirst>false</sendFirst>
           <retryIntervalMillis>10000</retryIntervalMillis>
+          <regenerateTemplate>true</regenerateTemplate>
+          <retryCount>0</retryCount>
+          <rotate>false</rotate>
+          <includeFilterTransformer>false</includeFilterTransformer>
+          <threadCount>1</threadCount>
+          <threadAssignmentVariable></threadAssignmentVariable>
+          <validateResponse>false</validateResponse>
+          <resourceIds class="linked-hash-map">
+            <entry>
+              <string>Default Resource</string>
+              <string>[Default Resource]</string>
+            </entry>
+          </resourceIds>
+          <queueBufferSize>0</queueBufferSize>
+          <reattachAttachments>true</reattachAttachments>
         </destinationConnectorProperties>
-        <host>http://clinical_bridge_hapi_fhir:8080/fhir/Observation</host>
+        <host>http://hapi-fhir:8080/fhir/Observation</host>
+        <useProxyServer>false</useProxyServer>
+        <proxyAddress></proxyAddress>
+        <proxyPort></proxyPort>
         <method>post</method>
         <headers class="linked-hash-map">
           <entry>
             <string>Content-Type</string>
-            <string>application/fhir+json</string>
+            <singleton-list>
+              <string>application/fhir+json</string>
+            </singleton-list>
           </entry>
         </headers>
-        <content>${message.rawData}</content>
+        <parameters class="linked-hash-map"/>
+        <useHeadersVariable>false</useHeadersVariable>
+        <headersVariable></headersVariable>
+        <useParametersVariable>false</useParametersVariable>
+        <parametersVariable></parametersVariable>
+        <responseXmlBody>false</responseXmlBody>
+        <responseParseMultipart>true</responseParseMultipart>
+        <responseIncludeMetadata>false</responseIncludeMetadata>
+        <responseBinaryMimeTypes>application/.*(?&lt;!json|xml)$|image/.*|video/.*|audio/.*</responseBinaryMimeTypes>
+        <responseBinaryMimeTypesRegex>true</responseBinaryMimeTypesRegex>
+        <multipart>false</multipart>
+        <useAuthentication>false</useAuthentication>
+        <authenticationType>Basic</authenticationType>
+        <usePreemptiveAuthentication>false</usePreemptiveAuthentication>
+        <username></username>
+        <password></password>
+        <content>${fhirObservationJson}</content>
         <contentType>application/fhir+json</contentType>
+        <dataTypeBinary>false</dataTypeBinary>
+        <charset>UTF-8</charset>
+        <socketTimeout>30000</socketTimeout>
       </properties>
-      <transformer version="4.4.1">
+      <transformer version="4.5.2">
         <elements/>
         <inboundDataType>JSON</inboundDataType>
         <outboundDataType>JSON</outboundDataType>
+        <inboundProperties class="com.mirth.connect.plugins.datatypes.json.JSONDataTypeProperties" version="4.5.2">
+          <batchProperties class="com.mirth.connect.plugins.datatypes.json.JSONBatchProperties" version="4.5.2">
+            <splitType>JavaScript</splitType>
+            <batchScript></batchScript>
+          </batchProperties>
+        </inboundProperties>
+        <outboundProperties class="com.mirth.connect.plugins.datatypes.json.JSONDataTypeProperties" version="4.5.2">
+          <batchProperties class="com.mirth.connect.plugins.datatypes.json.JSONBatchProperties" version="4.5.2">
+            <splitType>JavaScript</splitType>
+            <batchScript></batchScript>
+          </batchProperties>
+        </outboundProperties>
       </transformer>
-      <filter version="4.4.1">
+      <responseTransformer version="4.5.2">
+        <elements/>
+        <inboundDataType>JSON</inboundDataType>
+        <outboundDataType>JSON</outboundDataType>
+        <inboundProperties class="com.mirth.connect.plugins.datatypes.json.JSONDataTypeProperties" version="4.5.2">
+          <batchProperties class="com.mirth.connect.plugins.datatypes.json.JSONBatchProperties" version="4.5.2">
+            <splitType>JavaScript</splitType>
+            <batchScript></batchScript>
+          </batchProperties>
+        </inboundProperties>
+        <outboundProperties class="com.mirth.connect.plugins.datatypes.json.JSONDataTypeProperties" version="4.5.2">
+          <batchProperties class="com.mirth.connect.plugins.datatypes.json.JSONBatchProperties" version="4.5.2">
+            <splitType>JavaScript</splitType>
+            <batchScript></batchScript>
+          </batchProperties>
+        </outboundProperties>
+      </responseTransformer>
+      <filter version="4.5.2">
         <elements/>
       </filter>
       <transportName>HTTP Sender</transportName>
@@ -126,4 +477,35 @@ msg = JSON.stringify(fhirObs);
       <waitForPrevious>true</waitForPrevious>
     </connector>
   </destinationConnectors>
+  <properties version="4.5.2">
+    <clearGlobalChannelMap>true</clearGlobalChannelMap>
+    <messageStorageMode>DEVELOPMENT</messageStorageMode>
+    <encryptData>false</encryptData>
+    <encryptAttachments>false</encryptAttachments>
+    <encryptCustomMetaData>false</encryptCustomMetaData>
+    <removeContentOnCompletion>false</removeContentOnCompletion>
+    <removeOnlyFilteredOnCompletion>false</removeOnlyFilteredOnCompletion>
+    <removeAttachmentsOnCompletion>false</removeAttachmentsOnCompletion>
+    <initialState>STARTED</initialState>
+    <storeAttachments>true</storeAttachments>
+    <metaDataColumns/>
+    <attachmentProperties version="4.5.2">
+      <type>None</type>
+      <properties/>
+    </attachmentProperties>
+    <resourceIds class="linked-hash-map">
+      <entry>
+        <string>Default Resource</string>
+        <string>[Default Resource]</string>
+      </entry>
+    </resourceIds>
+  </properties>
+  <exportData>
+    <metadata>
+      <enabled>true</enabled>
+    </metadata>
+    <dependentIds/>
+    <dependencyIds/>
+    <channelTags/>
+  </exportData>
 </channel>

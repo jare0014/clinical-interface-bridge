@@ -8,17 +8,30 @@
  */
 
 function transformADTtoFHIR(msg) {
+    var parsedMsg = msg;
+    if (!parsedMsg || typeof parsedMsg['PID'] === 'undefined' || parsedMsg['PID'].length() === 0) {
+        try {
+            var raw = connectorMessage.getRawData();
+            var props = new Packages.com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DataTypeProperties();
+            var serializer = new Packages.com.mirth.connect.plugins.datatypes.hl7v2.ER7Serializer(props.getSerializerProperties());
+            var xmlStr = serializer.toXML(raw);
+            parsedMsg = new XML(xmlStr);
+        } catch (e) {
+            logger.error("Fallback parsing failed in ADT transformer: " + e.message);
+        }
+    }
+
     // Extract HL7 segments
-    var msh = msg['MSH'];
-    var pid = msg['PID'];
-    var pv1 = msg['PV1'];
+    var msh = parsedMsg['MSH'];
+    var pid = parsedMsg['PID'];
+    var pv1 = parsedMsg['PV1'];
 
     // Extract MRN / Identifiers from PID-3
     var mrn = pid['PID.3']['PID.3.1'].toString();
-    var assigningAuthority = pid['PID.3']['PID.3.4']['PID.3.4.1'].toString() || 'HOSPITAL_EMR';
+    var assigningAuthority = (pid['PID.3']['PID.3.4']['PID.3.4.1'].toString() || pid['PID.3']['PID.3.4'].toString() || 'HOSPITAL_EMR').trim();
 
     // Extract Patient Name from PID-5
-    var familyName = pid['PID.5']['PID.5.1']['PID.5.1.1'].toString();
+    var familyName = (pid['PID.5']['PID.5.1']['PID.5.1.1'].toString() || pid['PID.5']['PID.5.1'].toString() || '').trim();
     var givenName = pid['PID.5']['PID.5.2'].toString();
     var middleName = pid['PID.5']['PID.5.3'].toString() || '';
 
@@ -37,7 +50,7 @@ function transformADTtoFHIR(msg) {
     else if (rawGender === 'O') fhirGender = 'other';
 
     // Extract Address (PID-11)
-    var line1 = pid['PID.11']['PID.11.1']['PID.11.1.1'].toString();
+    var line1 = (pid['PID.11']['PID.11.1']['PID.11.1.1'].toString() || pid['PID.11']['PID.11.1'].toString() || '').trim();
     var city = pid['PID.11']['PID.11.3'].toString();
     var state = pid['PID.11']['PID.11.4'].toString();
     var postalCode = pid['PID.11']['PID.11.5'].toString();
@@ -103,7 +116,7 @@ function transformADTtoFHIR(msg) {
 
 // Mirth Execution Context Hook
 try {
-    transformADTtoFHIR(msg);
+    msg = transformADTtoFHIR(msg);
 } catch (err) {
     logger.error("Error transforming ADT to FHIR Patient: " + err.message);
     throw err;

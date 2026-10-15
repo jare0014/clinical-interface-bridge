@@ -28,6 +28,10 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
 - [x] **Standalone project repository isolation & cross-repo git firewall** (`CIB-REPO-20261002`; review status: complete): Establish standalone Git repository boundary, comprehensive Python/data/cache .gitignore, and clean parent vault detachment. (2026-10-03)
   - [x] **Gemini — G1 Standalone repository initialization & clean baseline:** Initialized standalone git repo on branch `main`, expanded `.gitignore` for Python environments, SQLite caches, credentials, and test artifacts, and committed baseline (`797b104`). (2026-10-02)
   - [x] **User — U1 Verify expected behavior:** Ran `git status` in `04_Projects/clinical-interface-bridge` confirming branch `main` is clean, and ran `git status 04_Projects/clinical-interface-bridge` from vault root confirming clean isolation without embedded git conflicts. (2026-10-03)
+- [x] **Live Docker MLLP to FHIR integration pipeline verification** (`CIB-LIVE-20261014`; review status: complete): Deploy and verify end-to-end containerized HL7 v2.5.1 MLLP ingest across ADT and ORU channels with downstream FHIR R4 persistence in HAPI FHIR JPA. (2026-10-14)
+  - [x] **Gemini — G1 Docker orchestration & channel deployment:** Orchestrated HAPI FHIR JPA (`hapiproject/hapi:latest` on port 8082) and Mirth Connect 4.5.2 on ports 8081/8443/6661/6662; authored automated channel deployer (`scripts/DeployBridgeChannels.java`) configuring MLLP listeners and HTTP FHIR senders with Velocity template regeneration. (2026-10-14)
+  - [x] **Gemini — G2 Transformer hardening & ER7 parsing fallback:** Hardened ADT Patient and ORU Observation JavaScript transformers with robust in-engine ER7Serializer fallback parsing, resolving Donkey XML serialization binding and ensuring full extraction of demographics, LOINCs, and critical panic flags. (2026-10-14)
+  - [x] **Gemini — G3 End-to-end test execution & FHIR datastore validation:** Executed `tests/test_mllp_client.py` asserting AA ACK handshakes and querying HAPI FHIR REST API for live committed Patient and Observation resources (both confirmed present with 100% field fidelity); preserved 24/24 passing unit tests. (2026-10-14)
 
 
 ## 🪵 Development Log
@@ -66,6 +70,17 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
 - Configured dedicated `.gitignore` covering Python virtual environments, SQLite WAL stores, test caches, credentials, and OS metadata.
 - Initialized standalone Git repository on branch `main` and created clean initial baseline commit (`797b104`).
 - Updated parent Obsidian vault `.gitignore` and untracked cached files to eliminate embedded Git repository conflicts and enable concurrent multi-project execution.
+
+### 2026-10-14: Live Docker MLLP to FHIR Pipeline Verification & Hardening
+- Verified physical BIOS virtualization enable and booted containerized stack (`hapiproject/hapi:latest` on host 8082, `nextgenhealthcare/connect:latest` on host 8081/8443/6661/6662).
+- Resolved Docker internal networking DNS issues by targeting `http://hapi-fhir:8080/fhir` to avoid Java RFC 2396 hostname rejection on underscores.
+- Set `regenerateTemplate=true` on Mirth HTTP dispatchers to resolve Velocity `${...}` variable expansion in outbound HTTP POST payloads.
+- Identified Donkey engine XML serializer edge-case where `msg` evaluated to `<HL7Message><undefined/></HL7Message>`. Implemented robust in-engine `ER7Serializer` fallback parsing in both ADT and ORU JavaScript transformers.
+- Executed `tests/test_mllp_client.py` asserting AA ACK handshakes and verifying live FHIR resource creation in HAPI FHIR:
+  - Confirmed Patient resource persisted with complete demographics (MRN, family/given names, gender, DOB, address, telecom).
+  - Confirmed Observation resource persisted with LOINC 2823-3 (Potassium) and panic critical alert.
+- Maintained 100% passing test suite across all 24 unit and mock tests.
+
 
 
 

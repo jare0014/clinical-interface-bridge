@@ -50,6 +50,12 @@ Local_Cache/
 .coverage
 htmlcov/
 
+# Java & Build Artifacts
+*.class
+*.jar
+client-lib/
+extensions/
+
 # OS / Editor
 .DS_Store
 Thumbs.db

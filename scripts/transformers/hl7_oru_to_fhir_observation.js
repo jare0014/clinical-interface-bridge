@@ -8,9 +8,22 @@
  */
 
 function transformORUtoFHIRObservations(msg) {
-    var pid = msg['PID'];
-    var obr = msg['OBR'];
-    var obxList = msg['OBX'];
+    var parsedMsg = msg;
+    if (!parsedMsg || typeof parsedMsg['PID'] === 'undefined' || parsedMsg['PID'].length() === 0) {
+        try {
+            var raw = connectorMessage.getRawData();
+            var props = new Packages.com.mirth.connect.plugins.datatypes.hl7v2.HL7v2DataTypeProperties();
+            var serializer = new Packages.com.mirth.connect.plugins.datatypes.hl7v2.ER7Serializer(props.getSerializerProperties());
+            var xmlStr = serializer.toXML(raw);
+            parsedMsg = new XML(xmlStr);
+        } catch (e) {
+            logger.error("Fallback parsing failed in ORU transformer: " + e.message);
+        }
+    }
+
+    var pid = parsedMsg['PID'];
+    var obr = parsedMsg['OBR'];
+    var obxList = parsedMsg['OBX'];
 
     // Patient Context
     var mrn = pid['PID.3']['PID.3.1'].toString();
@@ -35,23 +48,23 @@ function transformORUtoFHIRObservations(msg) {
     var hasCriticalPanicValue = false;
     var panicAlerts = [];
 
-    // Ensure obxList is iterable (single segment vs multiple segments)
-    var numObx = obxList.length ? obxList.length() : 1;
+    // Ensure obxList is iterable (handles E4X XMLList, standard Arrays, or single objects)
+    var numObx = (typeof obxList.length === 'function') ? obxList.length() : (obxList.length || 1);
 
     for (var i = 0; i < numObx; i++) {
-        var obx = numObx === 1 ? obxList : obxList[i];
+        var obx = (typeof obxList.length === 'function' || Array.isArray(obxList)) ? obxList[i] : obxList;
 
-        var setID = obx['OBX.1']['OBX.1.1'].toString();
-        var valueType = obx['OBX.2']['OBX.2.1'].toString(); // NM (Numeric) or ST/TX (Text)
-        var loincCode = obx['OBX.3']['OBX.3.1'].toString();
-        var testName = obx['OBX.3']['OBX.3.2'].toString();
-        var codeSystem = obx['OBX.3']['OBX.3.3'].toString() || 'LN';
+        var setID = (obx['OBX.1']['OBX.1.1'].toString() || obx['OBX.1'].toString() || '').trim();
+        var valueType = (obx['OBX.2']['OBX.2.1'].toString() || obx['OBX.2'].toString() || 'NM').trim();
+        var loincCode = (obx['OBX.3']['OBX.3.1'].toString() || obx['OBX.3'].toString() || '').trim();
+        var testName = (obx['OBX.3']['OBX.3.2'].toString() || '').trim();
+        var codeSystem = (obx['OBX.3']['OBX.3.3'].toString() || 'LN').trim();
 
-        var rawValue = obx['OBX.5']['OBX.5.1'].toString();
-        var units = obx['OBX.6']['OBX.6.1'].toString();
-        var refRange = obx['OBX.7']['OBX.7.1'].toString();
-        var abnormalFlag = obx['OBX.8']['OBX.8.1'].toString().toUpperCase();
-        var resultStatus = obx['OBX.11']['OBX.11.1'].toString() || 'F'; // F = Final
+        var rawValue = (obx['OBX.5']['OBX.5.1'].toString() || obx['OBX.5'].toString() || '').trim();
+        var units = (obx['OBX.6']['OBX.6.1'].toString() || obx['OBX.6'].toString() || '').trim();
+        var refRange = (obx['OBX.7']['OBX.7.1'].toString() || obx['OBX.7'].toString() || '').trim();
+        var abnormalFlag = (obx['OBX.8']['OBX.8.1'].toString() || obx['OBX.8'].toString() || '').trim().toUpperCase();
+        var resultStatus = (obx['OBX.11']['OBX.11.1'].toString() || obx['OBX.11'].toString() || 'F').trim();
 
         // Check for Panic / Critical Thresholds
         var isPanic = (abnormalFlag === 'HH' || abnormalFlag === 'LL' || abnormalFlag === 'PANIC' || abnormalFlag === 'CRIT');
@@ -151,13 +164,16 @@ function transformORUtoFHIRObservations(msg) {
     channelMap.put('hasCriticalPanicValue', hasCriticalPanicValue);
     channelMap.put('panicAlertDetails', JSON.stringify(panicAlerts));
     channelMap.put('fhirObservationsJson', JSON.stringify(observations));
+    if (observations.length > 0) {
+        channelMap.put('fhirObservationJson', JSON.stringify(observations[0]));
+    }
 
-    return JSON.stringify(observations);
+    return observations.length > 0 ? JSON.stringify(observations[0]) : "{}";
 }
 
 // Mirth Execution Context Hook
 try {
-    transformORUtoFHIRObservations(msg);
+    msg = transformORUtoFHIRObservations(msg);
 } catch (err) {
     logger.error("Error transforming ORU_R01 to FHIR Observation: " + err.message);
     throw err;

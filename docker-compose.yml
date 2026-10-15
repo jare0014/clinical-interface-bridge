@@ -1,6 +1,6 @@
 services:
   hapi-fhir:
-    image: hapiproject/hapi-fhir-jpaserver-starter:latest
+    image: hapiproject/hapi:latest
     container_name: clinical_bridge_hapi_fhir
     ports:
       - "8082:8080"
@@ -11,12 +11,6 @@ services:
       - SPRING_PROFILES_ACTIVE=h2
     volumes:
       - fhir_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/fhir/metadata || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-      start_period: 40s
     restart: unless-stopped
 
   mirth-connect:
@@ -34,7 +28,7 @@ services:
       - ./channels:/opt/connect/channels_export:ro
     depends_on:
       hapi-fhir:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
 volumes:
