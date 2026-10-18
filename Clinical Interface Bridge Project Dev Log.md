@@ -35,6 +35,10 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
   - [x] **Gemini — G1 E4X XMLList ORU transformer repair:** Diagnosed and corrected E4X `XMLList` indexing in `scripts/transformers/hl7_oru_to_fhir_observation.js` (`obxList.length()` vs `typeof .length === 'function'`), ensuring multi-segment OBX panels correctly populate `${fhirObservationJson}` and commit to HAPI FHIR JPA. (2026-10-15)
   - [x] **Gemini — G2 FHIR R4 normalizer & MLLP HIE simulator:** Built `app/fhir_client.py` converting raw FHIR Patient and Observation resources into human-readable clinical structures with LOINC/panic-flag normalization; implemented `app/hie_simulator.py` to trigger authorized ADT and ORU transmissions over MLLP with an immutable wire audit ledger. (2026-10-15)
   - [x] **Gemini — G3 AthenaPractice portal service & test suite:** Implemented FastAPI portal (`app/portal.py`, `app/templates.py`) rendering the authentic AthenaPractice clinical desktop on port 8086 with one-click MLLP injections and engineering console integration; expanded test suite to 30/30 passing tests (`tests/test_portal.py`). (2026-10-15)
+- [ ] **EHR Flowsheet Lab Result Population Investigation** (`CIB-FLOWSHEET-20261018`; review status: open): Investigate and resolve clinical interface bridge issue where transmitting an HL7 lab message completes successfully but the result does not display on the patient EHR flowsheet.
+  - [ ] **Gemini — G1 flowsheet ingestion audit:** Trace MLLP ORU_R01 ingestion through Mirth transformer and FHIR Observation schema to identify missing flowsheet category or status tags required by AthenaPractice / EHR flowsheet views. (Source: Keep capture)
+
+
 
 
 ## 🪵 Development Log
