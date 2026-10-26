@@ -77,7 +77,7 @@ flowchart TD
      - *Comprehensive Epilepsy (Dr. David Evans)*: Extracts Levetiracetam (`14830-4`) and Lamotrigine (`3742-4`) serum levels and Routine/Video EEG reports.
 3. **AthenaPractice Clinical Desktop Portal & Mock HIE Suite (`app/`, Host Port `8086`)**:
    - FastAPI clinical portal ([`app/portal.py`](app/portal.py), [`app/fhir_client.py`](app/fhir_client.py), [`app/hie_simulator.py`](app/hie_simulator.py)) modeling the AthenaPractice interface with a patient demographic banner, chart summary, LOINC lab flowsheet with panic-value callouts (`HH`/`LL`/`HU`), and a 1-click MLLP HIE Wire Simulator that logs raw MLLP frames and synchronous `MSA|AA` ACKs.
-   - *Current Known Item (`CIB-FLOWSHEET-20261018`)*: Investigating an edge case where an HL7 lab transmission completes with `MSA|AA` and persists in HAPI FHIR, but the `/chart/flowsheet` view requires an existing active patient context in HAPI FHIR to render the flowsheet table.
+   - Resolves both HAPI FHIR logical references (`Patient/{id}`) and conditional enterprise MRN identifiers (`urn:oid:enterprise.hospital.mrn|{mrn}`) in `get_observations()`, and renders the flowsheet cleanly even when HAPI FHIR is offline (`CIB-FLOWSHEET-20261018`).
 
 ---
 
@@ -95,18 +95,17 @@ docker compose up -d
 
 ## 🧪 Automated Testing & Verification
 
-### 1. Offline Unit, Mock Socket, C-CDA & Vector Firewall Suite (24/24 Passing)
-Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, and `urllib.parse.urlparse` loopback firewall rejection):
+### 1. Offline Unit, Mock Socket, C-CDA, Vector Firewall & Portal Suite (30/30 Passing)
+Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, `urllib.parse.urlparse` loopback firewall rejection, and FastAPI AthenaPractice portal endpoints):
 
 ```bash
-py -m pytest tests/test_unit_and_mock.py tests/test_ccda_parser.py tests/test_vector_indexer.py -v
+py -m pytest tests/test_unit_and_mock.py tests/test_ccda_parser.py tests/test_vector_indexer.py tests/test_portal.py -v
 ```
 
-### 2. Portal & Live Container MLLP End-to-End Verification
+### 2. Live Container MLLP End-to-End Verification
 With the Docker stack running on `:8082` (HAPI FHIR) and `:6661`/`:6662` (Mirth MLLP):
 
 ```bash
-py -m pytest tests/test_portal.py -v
 py tests/test_mllp_client.py --host localhost --adt-port 6661 --oru-port 6662 --fhir-url http://localhost:8082/fhir
 ```
 

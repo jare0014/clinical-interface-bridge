@@ -35,11 +35,11 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
   - [x] **Gemini — G1 E4X XMLList ORU transformer repair:** Diagnosed and corrected E4X `XMLList` indexing in `scripts/transformers/hl7_oru_to_fhir_observation.js` (`obxList.length()` vs `typeof .length === 'function'`), ensuring multi-segment OBX panels correctly populate `${fhirObservationJson}` and commit to HAPI FHIR JPA. (2026-10-15)
   - [x] **Gemini — G2 FHIR R4 normalizer & MLLP HIE simulator:** Built `app/fhir_client.py` converting raw FHIR Patient and Observation resources into human-readable clinical structures with LOINC/panic-flag normalization; implemented `app/hie_simulator.py` to trigger authorized ADT and ORU transmissions over MLLP with an immutable wire audit ledger. (2026-10-15)
   - [x] **Gemini — G3 AthenaPractice portal service & test suite:** Implemented FastAPI portal (`app/portal.py`, `app/templates.py`) rendering the authentic AthenaPractice clinical desktop on port 8086 with one-click MLLP injections and engineering console integration; expanded test suite to 30/30 passing tests (`tests/test_portal.py`). (2026-10-15)
-- [ ] **EHR Flowsheet Lab Result Population Investigation** (`CIB-FLOWSHEET-20261018`; review status: open): Investigate and resolve clinical interface bridge issue where transmitting an HL7 lab message completes successfully but the result does not display on the patient EHR flowsheet.
-  - [ ] **Gemini — G1 flowsheet ingestion audit:** Trace MLLP ORU_R01 ingestion through Mirth transformer and FHIR Observation schema to identify missing flowsheet category or status tags required by AthenaPractice / EHR flowsheet views. (Source: Keep capture)
-
-
-
+- [x] **EHR Flowsheet Lab Result Population Investigation** (`CIB-FLOWSHEET-20261018`; review status: complete): Investigate and resolve clinical interface bridge issue where transmitting an HL7 lab message completes successfully but the result does not display on the patient EHR flowsheet. (2026-10-26)
+  - [x] **Gemini — G1 flowsheet ingestion audit:** Traced MLLP ORU_R01 ingestion through `app/fhir_client.py` and `app/portal.py`: resolved HAPI FHIR JPA subject reference mismatch (`Patient/{id}` vs conditional `urn:oid:enterprise.hospital.mrn|{mrn}`), added offline-resilient flowsheet rendering when no active patient is selected, and verified `30/30` unit & portal tests passing (`tests/test_portal.py` `6/6`). (2026-10-26)
+- [x] **Qualify local embedding endpoint boundary** (`CIB-EGRESS-20261004`; review status: complete): Fixed URL validation in `scripts/local_vector_indexer.py` using `urllib.parse.urlparse` to enforce `scheme in ("http", "https")` and exact `hostname in ("localhost", "127.0.0.1", "::1")`, rejecting lookalike domains such as `http://localhost.example.invalid:11434`. (2026-10-26)
+  - [x] **Codex — C1 Record source defect and qualify claims:** Inspected `local_vector_indexer.py` and confirmed lookalike-host acceptance with in-memory SQLite; existing 24 unit/mock tests still pass and do not certify complete egress prevention. README and portfolio guarantees are marked unverified. (2026-10-04)
+  - [x] **Gemini — G1 Strict parsed-hostname loopback guard & regression tests:** Replaced substring check in `LocalVectorIndexer.__init__` with `urllib.parse.urlparse(ollama_url)` hostname/scheme validation and added regression assertions in `tests/test_vector_indexer.py` (`http://localhost.example.invalid:11434`, `http://127.0.0.1.attacker.invalid:11434`, `ftp://localhost:11434` rejected; IPv4/IPv6 loopback accepted; `30/30` offline unit and portal tests passing). (2026-10-26)
 
 ## 🪵 Development Log
 
@@ -95,10 +95,7 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
 - Designed and stood up AthenaPractice Clinical Desktop on port 8086 (`app/portal.py`, `app/templates.py`), featuring the iconic blue left sidebar, command ribbon, demographic banner, clinical flowsheet, and HIE wire inspector.
 - Created `tests/test_portal.py` bringing total test suite coverage to 30/30 passing tests.
 
+### 2026-10-26: Loopback Hostname Egress Hardening & Flowsheet Subject Resolution
+- Resolved `CIB-EGRESS-20261004` in `scripts/local_vector_indexer.py` by replacing substring checks with `urllib.parse.urlparse(ollama_url)` hostname and scheme validation (`hostname in ("localhost", "127.0.0.1", "::1")` and `scheme in ("http", "https")`), blocking lookalike domains such as `http://localhost.example.invalid:11434`.
+- Resolved `CIB-FLOWSHEET-20261018` in `app/fhir_client.py` and `app/portal.py` by supporting both resolved HAPI FHIR `Patient/{id}` references and enterprise MRN identifiers in `get_observations()`, adding fast loopback socket probing in `_get()`, and rendering the flowsheet view gracefully when no active patient is selected (`30/30` offline unit and portal tests passing).
 
-
-
-
-- [x] **Qualify local embedding endpoint boundary** (`CIB-EGRESS-20261004`; review status: complete): Fixed URL validation in `scripts/local_vector_indexer.py` using `urllib.parse.urlparse` to enforce `scheme in ("http", "https")` and exact `hostname in ("localhost", "127.0.0.1", "::1")`, rejecting lookalike domains such as `http://localhost.example.invalid:11434`. (2026-10-26)
-  - [x] **Codex — C1 Record source defect and qualify claims:** Inspected local_vector_indexer.py and confirmed lookalike-host acceptance with in-memory SQLite; existing 24 unit/mock tests still pass and do not certify complete egress prevention. README and portfolio guarantees are marked unverified. (2026-10-04)
-  - [x] **Gemini — G1 Strict parsed-hostname loopback guard & regression tests:** Replaced substring check in `LocalVectorIndexer.__init__` with `urllib.parse.urlparse(ollama_url)` hostname/scheme validation and added regression assertions in `tests/test_vector_indexer.py` (`http://localhost.example.invalid:11434`, `http://127.0.0.1.attacker.invalid:11434`, `ftp://localhost:11434` rejected; IPv4/IPv6 loopback accepted; 24/24 offline unit tests passing). (2026-10-26)
