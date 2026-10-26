@@ -28,6 +28,22 @@ class TestVectorIndexerAndProviderFilter(unittest.TestCase):
         with self.assertRaises(ValueError):
             LocalVectorIndexer(ollama_url="http://external-cloud-server.org")
 
+        # Regression test for CIB-EGRESS-20261004: substring spoofing must be rejected
+        with self.assertRaises(ValueError):
+            LocalVectorIndexer(ollama_url="http://localhost.example.invalid:11434")
+
+        with self.assertRaises(ValueError):
+            LocalVectorIndexer(ollama_url="http://127.0.0.1.attacker.invalid:11434")
+
+        with self.assertRaises(ValueError):
+            LocalVectorIndexer(ollama_url="ftp://localhost:11434")
+
+        # Valid loopback hosts must succeed
+        idx_v4 = LocalVectorIndexer(ollama_url="http://127.0.0.1:11434")
+        self.assertEqual(idx_v4.ollama_url, "http://127.0.0.1:11434")
+        idx_v6 = LocalVectorIndexer(ollama_url="http://[::1]:11434")
+        self.assertEqual(idx_v6.ollama_url, "http://[::1]:11434")
+
     def test_chunking_and_metadata_preservation(self):
         chunks = self.indexer.chunk_document(self.neuro_doc)
         self.assertTrue(len(chunks) >= 3)

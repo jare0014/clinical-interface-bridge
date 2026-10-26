@@ -13,6 +13,7 @@ import sqlite3
 import json
 import urllib.request
 import urllib.error
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 from scripts.ccda_parser import CCDADocument, CCDASection
@@ -38,9 +39,10 @@ class LocalVectorIndexer:
         ollama_url: str = "http://localhost:11434",
         model_name: str = "qwen2.5-coder:7b"
     ):
-        # Strict firewall check: only localhost allowed for external HTTP
-        parsed_url = ollama_url.lower()
-        if not ("://localhost" in parsed_url or "://127.0.0.1" in parsed_url):
+        # Strict firewall check (CIB-EGRESS-20261004): validate parsed scheme & exact loopback hostname
+        parsed = urllib.parse.urlparse(ollama_url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme not in ("http", "https") or host not in ("localhost", "127.0.0.1", "::1"):
             raise ValueError(f"Security Violation: Vector indexer must only target localhost (got {ollama_url})")
 
         self.db_path = db_path
