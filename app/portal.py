@@ -77,7 +77,10 @@ def chart_summary(patient_id: Optional[str] = None, mrn: Optional[str] = None):
         """
         return render_shell("Chart Summary", body, active_nav="chart", patients=[], current_patient=None)
 
-    observations = fhir_client.get_observations(patient_mrn=current_patient.get("mrn"))
+    observations = fhir_client.get_observations(
+        patient_mrn=current_patient.get("mrn"),
+        patient_id=current_patient.get("id"),
+    )
     audit_trail = simulator.get_audit_trail()
     
     body = render_chart_summary_page(
@@ -96,24 +99,43 @@ def chart_summary(patient_id: Optional[str] = None, mrn: Optional[str] = None):
 
 
 @app.get("/chart/flowsheet", response_class=HTMLResponse)
-def flowsheet(patient_id: Optional[str] = None):
+def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
     patients = fhir_client.get_patients(limit=50)
     current_patient = None
     if patient_id:
         current_patient = next((p for p in patients if p["id"] == patient_id), None)
         if not current_patient:
             current_patient = fhir_client.get_patient_by_id(patient_id)
+    elif mrn:
+        current_patient = next((p for p in patients if p["mrn"] == mrn), None)
+        if not current_patient:
+            current_patient = fhir_client.get_patient_by_mrn(mrn)
     elif patients:
         current_patient = patients[0]
 
-    if not current_patient:
-        return RedirectResponse(url="/chart")
+    if current_patient:
+        observations = fhir_client.get_observations(
+            patient_mrn=current_patient.get("mrn"),
+            patient_id=current_patient.get("id"),
+        )
+        display_patient = current_patient
+    else:
+        observations = fhir_client.get_observations(limit=50)
+        display_patient = {
+            "id": "",
+            "mrn": "UNASSIGNED",
+            "name": "No Active Patient Selected",
+            "dob": "—",
+            "age": "—",
+            "gender": "—",
+            "phone": "—",
+            "address": "—",
+        }
 
-    observations = fhir_client.get_observations(patient_mrn=current_patient.get("mrn"))
-    body = render_flowsheet_page(patient=current_patient, observations=observations)
+    body = render_flowsheet_page(patient=display_patient, observations=observations)
     
     return render_shell(
-        title=f"Flowsheet: {current_patient['name']}",
+        title=f"Flowsheet: {display_patient['name']}",
         body_content=body,
         active_nav="flowsheet",
         patients=patients,

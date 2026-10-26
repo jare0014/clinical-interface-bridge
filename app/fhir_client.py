@@ -17,7 +17,16 @@ class FHIRClient:
     def __init__(self, base_url: str = "http://127.0.0.1:8082/fhir"):
         self.base_url = base_url.rstrip("/")
 
-    def _get(self, path: str, params: Optional[Dict[str, Any]] = None, timeout: float = 5.0) -> Dict[str, Any]:
+    def _get(self, path: str, params: Optional[Dict[str, Any]] = None, timeout: float = 2.0) -> Dict[str, Any]:
+        try:
+            parsed = urllib.parse.urlparse(self.base_url)
+            host = parsed.hostname or "127.0.0.1"
+            port = parsed.port or 8082
+            with socket.create_connection((host, port), timeout=0.2):
+                pass
+        except Exception as e:
+            return {"resourceType": "Bundle", "total": 0, "entry": [], "error": f"Endpoint unreachable: {e}"}
+
         url = f"{self.base_url}/{path.lstrip('/')}"
         if params:
             query = urllib.parse.urlencode(params)
@@ -91,22 +100,34 @@ class FHIRClient:
             return self._parse_patient(entries[0].get("resource", {}))
         return None
 
-    def get_observations(self, patient_mrn: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
-        """Fetches lab observations, optionally filtered by patient MRN."""
+    def get_observations(
+        self,
+        patient_mrn: Optional[str] = None,
+        patient_id: Optional[str] = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """Fetches lab observations filtered by FHIR Patient ID and/or enterprise MRN."""
         params: Dict[str, Any] = {"_sort": "-_lastUpdated", "_count": limit}
-        if patient_mrn:
-            params["subject"] = f"Patient?identifier=urn:oid:enterprise.hospital.mrn|{patient_mrn}"
+        if patient_id:
+            params["subject"] = f"Patient/{patient_id}"
+        elif patient_mrn:
+            params["subject.identifier"] = f"urn:oid:enterprise.hospital.mrn|{patient_mrn}"
 
         bundle = self._get("Observation", params)
         entries = bundle.get("entry", [])
         
-        # If subject search returned empty (due to conditional ref query variations), fetch all and filter in memory
-        if not entries and patient_mrn:
+        # Fallback: if HAPI stored conditional or resolved subject references, filter in memory
+        if not entries and (patient_mrn or patient_id):
             all_bundle = self._get("Observation", {"_sort": "-_lastUpdated", "_count": 100})
-            entries = [
-                e for e in all_bundle.get("entry", [])
-                if patient_mrn in str(e.get("resource", {}).get("subject", {}))
-            ]
+            all_entries = all_bundle.get("entry", [])
+            matched = []
+            for e in all_entries:
+                subj_str = str(e.get("resource", {}).get("subject", {}))
+                if (patient_id and f"Patient/{patient_id}" in subj_str) or (
+                    patient_mrn and patient_mrn in subj_str
+                ):
+                    matched.append(e)
+            entries = matched
 
         observations = []
         for entry in entries:
