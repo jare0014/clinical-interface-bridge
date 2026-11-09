@@ -114,6 +114,7 @@ py tests/test_mllp_client.py --host localhost --adt-port 6661 --oru-port 6662 --
 ## 📚 Documentation & Specifications
 
 - **[Technical Interview Walkthrough](Docs/Clinical%20Interface%20Bridge%20Technical%20Interview%20Walkthrough.md)**: Deep dive into MLLP byte framing, synchronous `ACK`/`NACK` handshakes, Mirth Rhino/E4X & `ER7Serializer` debugging, and LOINC/UCUM normalization.
+- **[Search Engine Architecture: TF-IDF vs. AI vs. Hybrid](Docs/Search%20Engine%20-%20TF-IDF%20vs%20AI%20vs%20Hybrid.md)**: Comprehensive architectural analysis and benchmark tables comparing lexical search, dense AI embeddings, subword typo resilience, LASA drug hazards, and loopback egress security (`CIB-EGRESS-20261004`).
 - **[Epic API Process & Token Architecture](Docs/Epic%20API%20Process%20&%20Token%20Architecture.md)**: Reference specification for EpicCare Link session models, SMART on FHIR OAuth 2.0 authorization code flows, Refresh Token Rotation (RTR), and RBAC scopes.
 
 ---
