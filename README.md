@@ -83,13 +83,18 @@ flowchart TD
 
 ## 🚀 Quickstart: Running Locally
 
-### 1. Start the Docker Stack (Mirth Connect 4.5.2 + HAPI FHIR R4)
+### 1. Environment Synchronization via uv
+```bash
+uv sync
+```
+
+### 2. Start the Docker Stack (Mirth Connect 4.5.2 + HAPI FHIR R4)
 ```bash
 docker compose up -d
 ```
 - **HAPI FHIR R4 Endpoint**: `http://localhost:8082/fhir/metadata`
 - **Mirth Connect Web Admin**: `https://localhost:8443` (`admin` / `admin`)
-- **AthenaPractice Portal**: Run `uvicorn app.portal:app --port 8086` and open `http://localhost:8086/chart`
+- **AthenaPractice Portal**: Run `uv run uvicorn app.portal:app --port 8086` and open `http://localhost:8086/chart`
 
 ---
 
@@ -99,14 +104,14 @@ docker compose up -d
 Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, `urllib.parse.urlparse` loopback firewall rejection, and FastAPI AthenaPractice portal endpoints):
 
 ```bash
-py -m pytest tests/test_unit_and_mock.py tests/test_ccda_parser.py tests/test_vector_indexer.py tests/test_portal.py -v
+uv run pytest tests/test_unit_and_mock.py tests/test_ccda_parser.py tests/test_vector_indexer.py tests/test_portal.py -v
 ```
 
 ### 2. Live Container MLLP End-to-End Verification
 With the Docker stack running on `:8082` (HAPI FHIR) and `:6661`/`:6662` (Mirth MLLP):
 
 ```bash
-py tests/test_mllp_client.py --host localhost --adt-port 6661 --oru-port 6662 --fhir-url http://localhost:8082/fhir
+uv run python tests/test_mllp_client.py --host localhost --adt-port 6661 --oru-port 6662 --fhir-url http://localhost:8082/fhir
 ```
 
 ---
@@ -127,7 +132,13 @@ clinical-interface-bridge/
 │   ├── fhir_client.py              # HAPI FHIR Patient & Observation normalizer
 │   ├── hie_simulator.py            # Authorized MLLP sender & wire audit ledger
 │   ├── portal.py                   # FastAPI routes (/chart, /hie/audit, /engineering)
-│   └── templates.py                # AthenaPractice UI templates
+│   ├── templates.py                # Backward-compatible facade re-exporting template views
+│   └── templates/                  # Modular AthenaPractice UI templates
+│       ├── __init__.py             # Package exports
+│       ├── styles.py               # AthenaPractice CSS tokens & stylesheet
+│       ├── layout.py               # Desktop shell & patient demographic banner
+│       ├── flowsheet.py            # Clinical summary, flowsheet, and panic alert views
+│       └── audit.py                # HIE wire transmission audit & engineering console
 ├── channels/                       # Mirth Connect XML channel definitions (Ports 6661 & 6662)
 ├── config/
 │   └── provider_preferences.yaml   # Neurology subspecialty LOINC/Med/Imaging rules
@@ -138,7 +149,9 @@ clinical-interface-bridge/
 │   ├── provider_filter.py          # Subspecialty pre-visit brief generator
 │   ├── DeployBridgeChannels.java   # Programmatic Mirth 4.5.2 channel deployer
 │   └── transformers/               # Mirth JavaScript transformers (ADT & ORU)
-├── tests/                          # Unit, mock MLLP socket, C-CDA, vector & portal tests
+├── tests/                          # Unit, mock MLLP socket, C-CDA, vector, portal & template tests
 ├── docker-compose.yml              # Mirth Connect 4.5.2 + HAPI FHIR JPA container stack
+├── pyproject.toml                  # PEP 621 packaging standard & pytest configuration
+├── uv.lock                         # Pinned, reproducible dependency lockfile
 └── README.md
 ```

@@ -1,0 +1,29 @@
+"""AthenaPractice Clinical Interface Templates Package.
+
+Decomposed modular templates providing styles, shell layouts,
+patient banners, flowsheet views, and wire audit pages.
+"""
+
+from app.templates.styles import CSS
+from app.templates.layout import (
+    render_shell,
+    render_patient_banner,
+)
+from app.templates.flowsheet import (
+    render_chart_summary_page,
+    render_flowsheet_page,
+)
+from app.templates.audit import (
+    render_audit_page,
+    render_engineering_page,
+)
+
+__all__ = [
+    "CSS",
+    "render_shell",
+    "render_patient_banner",
+    "render_chart_summary_page",
+    "render_flowsheet_page",
+    "render_audit_page",
+    "render_engineering_page",
+]

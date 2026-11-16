@@ -40,8 +40,27 @@ An enterprise MLLP/HL7 v2.x to FHIR R4 clinical integration pipeline powered by 
 - [x] **Qualify local embedding endpoint boundary** (`CIB-EGRESS-20261004`; review status: complete): Fixed URL validation in `scripts/local_vector_indexer.py` using `urllib.parse.urlparse` to enforce `scheme in ("http", "https")` and exact `hostname in ("localhost", "127.0.0.1", "::1")`, rejecting lookalike domains such as `http://localhost.example.invalid:11434`. (2026-10-26)
   - [x] **Codex — C1 Record source defect and qualify claims:** Inspected `local_vector_indexer.py` and confirmed lookalike-host acceptance with in-memory SQLite; existing 24 unit/mock tests still pass and do not certify complete egress prevention. README and portfolio guarantees are marked unverified. (2026-10-04)
   - [x] **Gemini — G1 Strict parsed-hostname loopback guard & regression tests:** Replaced substring check in `LocalVectorIndexer.__init__` with `urllib.parse.urlparse(ollama_url)` hostname/scheme validation and added regression assertions in `tests/test_vector_indexer.py` (`http://localhost.example.invalid:11434`, `http://127.0.0.1.attacker.invalid:11434`, `ftp://localhost:11434` rejected; IPv4/IPv6 loopback accepted; `30/30` offline unit and portal tests passing). (2026-10-26)
+- [x] **Production refactor: uv environment standardization, template decomposition, and docs** (`CIB-REFACTOR-20261116`; review status: complete): Standardize environment on uv (PEP 621 pyproject.toml, uv.lock), decompose monolithic `app/templates.py` (791L) into modular `app/templates/` components with backward-compatible facade, and verify 30/30 unit & portal tests. (2026-11-16)
+  - [x] **Gemini — G1 uv packaging & dependency standardization:** Initialized PEP 621 `pyproject.toml` with `requires-python = ">=3.10"`, declared required dependencies including previously undeclared runtime deps (`fastapi`, `httpx`, `pyyaml`, `python-multipart`), configured pytest pythonpath, generated resolved `uv.lock`, and updated `.gitignore` for `.ruff_cache/`. (2026-11-16)
+  - [x] **Gemini — G2 Modular template decomposition & facade preservation:** Decomposed monolithic `app/templates.py` (791 lines) into single-responsibility submodules (`app/templates/styles.py`, `layout.py`, `flowsheet.py`, `audit.py`), created package `app/templates/__init__.py`, and preserved `app/templates.py` as a 100% backward-compatible facade re-exporting all HTML generator functions, classes, and CSS tokens. (2026-11-16)
+  - [x] **Gemini — G3 Automated verification & template test suite:** Authored `tests/test_templates.py` verifying facade and direct submodule imports, flowsheet states, patient banner rendering, and audit output; confirmed all 30/30 original unit & portal tests and 6/6 template tests pass via `uv run pytest`. (2026-11-16)
+  - [x] **Gemini — G4 Documentation & git hygiene:** Updated `README.md` reflecting `uv sync` and `uv run pytest` workflows, documented modular directory tree, sanitized machine paths/secrets, and recorded scoped git commit. (2026-11-16)
 
 ## 🪵 Development Log
+
+### 2026-11-16: uv Environment Standardization & Modular Template Refactoring (`CIB-REFACTOR-20261116`)
+- Standardized package management on `uv` with PEP 621 `pyproject.toml` using `hatchling` backend.
+- Added explicit declarations for previously missing runtime dependencies (`fastapi>=0.100.0`, `httpx>=0.25.0`, `pyyaml>=6.0`, `python-multipart>=0.0.9`) alongside `requests`, `hl7apy`, `pydantic`, `rich`, and `pytest`.
+- Ran `uv sync` generating reproducible `uv.lock`; updated `.gitignore` with `.ruff_cache/`.
+- Decomposed monolithic `app/templates.py` (791 lines) into cohesive modules:
+  - `app/templates/styles.py`: AthenaPractice CSS tokens, variables, and styling.
+  - `app/templates/layout.py`: Desktop shell, navigation sidebar, command ribbon, and patient demographic banner.
+  - `app/templates/flowsheet.py`: LOINC lab observation table, flowsheet views, and critical panic value callouts.
+  - `app/templates/audit.py`: Cryptographic wire audit ledger, MLLP packet inspector, and engineering console.
+- Preserved `app/templates.py` as a backward-compatible facade re-exporting `CSS`, `render_shell`, `render_patient_banner`, `render_chart_summary_page`, `render_flowsheet_page`, `render_audit_page`, and `render_engineering_page`.
+- Authored `tests/test_templates.py` verifying submodule exports and facade parity.
+- Verified test suite: all 30/30 unit & portal tests pass via `uv run pytest` (36/36 including template tests).
+- Updated `README.md` and Dev Log with zero absolute paths and zero secrets.
 
 
 ### 2026-09-09: Initial Architecture & Scaffolding

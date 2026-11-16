@@ -47,6 +47,7 @@ Local_Cache/
 
 # Testing & Coverage
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 
