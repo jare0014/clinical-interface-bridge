@@ -135,7 +135,7 @@ Decades before neural networks, computer scientists generated dense semantic vec
 
 ## 🛡️ 7. The Loopback Egress Firewall (`CIB-EGRESS-20261004`)
 
-To guarantee that patient clinical narratives extracted from C-CDA XML documents never leak to outside cloud services, [`scripts/local_vector_indexer.py`](file:///c:/Users/jare0/Documents/Obsidian/04_Projects/clinical-interface-bridge/scripts/local_vector_indexer.py) implements a strict **fail-closed loopback firewall** in its constructor:
+To guarantee that patient clinical narratives extracted from C-CDA XML documents never leak to outside cloud services, [`scripts/local_vector_indexer.py`](../scripts/local_vector_indexer.py) implements a strict **fail-closed loopback firewall** in its constructor:
 
 ```python
 import urllib.parse
