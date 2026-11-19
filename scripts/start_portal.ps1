@@ -17,7 +17,7 @@ if ($existing) {
 }
 
 Write-Host "Starting AthenaPractice Clinical Portal silently via detached WMI process..."
-$cmd = "cmd.exe /c `"C:\Python314\python.exe -m uvicorn app.portal:app --host 0.0.0.0 --port 8086 > `"$logFile`" 2>&1`""
+$cmd = "cmd.exe /c `"uv run uvicorn app.portal:app --host 0.0.0.0 --port 8086 > `"$logFile`" 2>&1`""
 $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine = $cmd
     CurrentDirectory = $projectRoot

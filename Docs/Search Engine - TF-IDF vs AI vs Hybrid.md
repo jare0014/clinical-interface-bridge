@@ -40,7 +40,7 @@ When indexing and retrieving unstructured clinical narrative (neurology consult 
 
 | Evaluation Dimension | Pure Lexical (TF-IDF / FTS5) | Pure Cloud AI (OpenAI / Commercial) | Local AI Only (Ollama Dense) | Recommended: Local Hybrid Pipeline |
 | :--- | :---: | :---: | :---: | :---: |
-| **HIPAA & Data Privacy** | 🟢 **100% Safe** (Local disk) | 🔴 **High Risk** (Cloud PHI egress) | 🟢 **100% Safe** (Loopback IP) | 🟢 **100% Safe** (Strict `127.0.0.1` egress guard) |
+| **HIPAA & Data Privacy** | 🟢 **Local Only** (Local disk, no external egress) | 🔴 **High Risk** (Cloud PHI egress) | 🟢 **Loopback Only** (Local `127.0.0.1` inference) | 🟢 **Loopback Only** (Strict `127.0.0.1` egress guard) |
 | **Clinical Nuance & Synonyms** | 🔴 Blind (Score = 0.0) | 🟢 Excellent | 🟢 Excellent | 🟢 **Best** (Semantic layer bridges vocabulary gaps) |
 | **Exact Medical Codes & Dosages** | 🟢 **Flawless** (Exact token match) | ⚠️ May blur numbers / codes | ⚠️ Approximate distance | 🟢 **Best** (Lexical layer anchors exact LOINCs & doses) |
 | **Typo Resilience** | 🔴 Fails on 1-letter typos | 🟢 Robust via subword tokens | 🟢 Robust via subword tokens | 🟢 **Best** (Subwords catch typos; lexical verifies drugs) |
@@ -190,6 +190,6 @@ When asked: *"How do you balance AI capabilities with data security and search a
 ---
 
 *Related Documentation:*
-- [[Clinical Interface Bridge Technical Interview Walkthrough]]
-- [[Full_Stack_Resume_Study_Guide_and_Progress_Tracker]]
-- [[04_Projects/clinical-interface-bridge/README|Clinical Interface Bridge README]]
+- [Clinical Interface Bridge Technical Interview Walkthrough](Clinical%20Interface%20Bridge%20Technical%20Interview%20Walkthrough.md)
+- [Epic API Process & Token Architecture](Epic%20API%20Process%20%26%20Token%20Architecture.md)
+- [Clinical Interface Bridge README](../README.md)

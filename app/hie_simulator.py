@@ -5,7 +5,7 @@ Handles authorized clinical transmissions over MLLP to Mirth Connect:
 - Port 6662: Inbound ORU R01 (Clinical Laboratory Observations)
 
 Maintains an immutable audit ledger of every wire transmission,
-cryptographic framing details, and synchronous HL7 AA delivery acknowledgments.
+MLLP framing details, and synchronous HL7 AA delivery acknowledgments.
 """
 
 import datetime
@@ -80,7 +80,7 @@ class HIESimulator:
             "ackControlId": ack_ctl or ctl_id,
             "ackDesc": ack_desc or ("Application Accept" if ack_code == "AA" else "Failed"),
             "latencyMs": latency,
-            "security": "MUTUAL_TLS / AUTH_BRIDGE (Secure Docker Network)",
+            "security": "PLAIN_TCP_MLLP (Local Dev Bridge — No TLS)",
             "rawEr7": raw_hl7,
             "rawAck": ack_or_err if success else f"ERROR: {ack_or_err}",
         }
@@ -174,7 +174,7 @@ class HIESimulator:
             "ackControlId": ack_ctl or ctl_id,
             "ackDesc": ack_desc or ("Application Accept" if ack_code == "AA" else "Failed"),
             "latencyMs": latency,
-            "security": "MUTUAL_TLS / AUTH_BRIDGE (Secure Docker Network)",
+            "security": "PLAIN_TCP_MLLP (Local Dev Bridge — No TLS)",
             "rawEr7": raw_hl7,
             "rawAck": ack_or_err if success else f"ERROR: {ack_or_err}",
             "testDetails": {

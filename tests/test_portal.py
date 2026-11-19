@@ -1,6 +1,8 @@
 """Unit tests for AthenaPractice Clinical Portal & Mock HIE Suite."""
 
+import json
 import unittest
+from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from app.portal import app
 from app.fhir_client import FHIRClient
@@ -69,6 +71,39 @@ class TestAthenaPracticePortal(unittest.TestCase):
         self.assertEqual(parsed["units"], "mmol/L")
         self.assertTrue(parsed["isCritical"])
         self.assertEqual(parsed["refRange"], "3.5-5.1")
+
+    def test_fhir_client_get_sends_no_cache_header(self):
+        client = FHIRClient(base_url="http://127.0.0.1:8082/fhir")
+        captured_requests = []
+
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps({"resourceType": "Bundle", "total": 0, "entry": []}).encode("utf-8")
+        mock_resp.__enter__.return_value = mock_resp
+        mock_resp.__exit__.return_value = False
+
+        def fake_urlopen(req, timeout=2.0):
+            captured_requests.append(req)
+            return mock_resp
+
+        with patch("app.fhir_client.socket.create_connection"), patch(
+            "app.fhir_client.urllib.request.urlopen", side_effect=fake_urlopen
+        ):
+            bundle = client._get("Observation", {"_sort": "-_lastUpdated"})
+
+        self.assertEqual(bundle.get("resourceType"), "Bundle")
+        self.assertEqual(len(captured_requests), 1)
+        self.assertEqual(captured_requests[0].get_header("Cache-control"), "no-cache")
+
+    def test_transmit_lab_empty_patient_guard(self):
+        with patch("app.portal.simulator.transmit_lab_result") as mock_tx:
+            resp = self.client.post(
+                "/api/hie/lab",
+                data={"patient_id": "", "mrn": "", "test_type": "potassium_critical"},
+                follow_redirects=False,
+            )
+        self.assertEqual(resp.status_code, 303)
+        self.assertEqual(resp.headers.get("location"), "/chart")
+        mock_tx.assert_not_called()
 
 
 if __name__ == "__main__":

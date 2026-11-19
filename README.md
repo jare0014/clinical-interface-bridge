@@ -4,7 +4,7 @@
 [![FHIR R4](https://img.shields.io/badge/FHIR-R4-firebrick.svg)](https://hl7.org/fhir/R4/)
 [![NextGen Connect](https://img.shields.io/badge/NextGen-Mirth_Connect_4.5.2-brightgreen.svg)](https://www.nextgen.com/)
 [![HAPI FHIR](https://img.shields.io/badge/HAPI_FHIR-JPA_Server-orange.svg)](https://hapifhir.io/)
-[![Tests](https://img.shields.io/badge/Tests-24%2F24_Offline_%7C_30%2F30_Live-2EA44F)](#%EF%B8%8F-automated-testing--verification)
+[![Tests](https://img.shields.io/badge/Tests-39%2F39_Passing-2EA44F)](#%EF%B8%8F-automated-testing--verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A containerized clinical integration pipeline and specialty intake staging suite built on **NextGen Connect (Mirth Connect 4.5.2)**, **HAPI FHIR JPA Server (R4)**, and **Python 3 / FastAPI**. It ingests synthetic HL7 v2.5.1 `ADT^A01`/`A08` and `ORU^R01` messages over **MLLP (Minimal Lower Layer Protocol)** TCP sockets, transforms clinical semantics into normalized HL7 FHIR R4 `Patient` and `Observation` resources with synchronous `MSA|AA` / `AE` / `AR` handshakes, indexes inbound C-CDA XML referral narratives in a loopback-restricted SQLite vector store, and surfaces charts in a local **AthenaPractice Clinical Desktop & Mock HIE Portal (`:8086`)**.
@@ -100,11 +100,11 @@ docker compose up -d
 
 ## 🧪 Automated Testing & Verification
 
-### 1. Offline Unit, Mock Socket, C-CDA, Vector Firewall & Portal Suite (30/30 Passing)
-Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, `urllib.parse.urlparse` loopback firewall rejection, and FastAPI AthenaPractice portal endpoints):
+### 1. Offline Unit, Mock Socket, C-CDA, Vector Firewall, Templates & Portal Suite (39/39 Passing)
+Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, `urllib.parse.urlparse` loopback firewall rejection, modular AthenaPractice templates, and FastAPI AthenaPractice portal endpoints):
 
 ```bash
-uv run pytest tests/test_unit_and_mock.py tests/test_ccda_parser.py tests/test_vector_indexer.py tests/test_portal.py -v
+uv run pytest -v
 ```
 
 ### 2. Live Container MLLP End-to-End Verification

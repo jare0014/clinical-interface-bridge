@@ -211,12 +211,22 @@ def api_admit_patient(
 
 @app.post("/api/hie/lab")
 def api_transmit_lab(
-    patient_id: str = Form(...),
-    mrn: str = Form(...),
+    patient_id: str = Form(""),
+    mrn: str = Form(""),
     test_type: str = Form("potassium_critical")
 ):
     """Generates and transmits an ORU R01 lab observation over MLLP to Port 6662."""
-    patient = fhir_client.get_patient_by_id(patient_id)
+    patient_id = patient_id.strip()
+    mrn = mrn.strip()
+    if not patient_id and not mrn:
+        return RedirectResponse(url="/chart", status_code=303)
+
+    patient = fhir_client.get_patient_by_id(patient_id) if patient_id else None
+    if not mrn and patient:
+        mrn = (patient.get("mrn") or "").strip()
+    if not mrn or mrn == "UNASSIGNED":
+        return RedirectResponse(url="/chart", status_code=303)
+
     first_name = patient.get("given", "Patient") if patient else "Patient"
     last_name = patient.get("family", "Record") if patient else "Record"
 
@@ -229,7 +239,8 @@ def api_transmit_lab(
     # Brief yield for Mirth -> HAPI async HTTP commit
     time.sleep(1.0)
 
-    return RedirectResponse(url=f"/chart/flowsheet?patient_id={patient_id}", status_code=303)
+    target_url = f"/chart/flowsheet?patient_id={patient_id}" if patient_id else f"/chart/flowsheet?mrn={mrn}"
+    return RedirectResponse(url=target_url, status_code=303)
 
 
 @app.get("/api/health")

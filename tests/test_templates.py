@@ -144,6 +144,34 @@ class TestModularTemplates(unittest.TestCase):
         self.assertIn("Total Patients:</strong> 5", eng_html)
         self.assertIn("Total Observations:</strong> 12", eng_html)
 
+    def test_empty_patient_transmit_lab_modal_guard_and_transport_label(self):
+        """Verifies empty-patient modal guard and sanitized transport/CLI labels."""
+        resp = render_shell(
+            title="Empty Chart",
+            body_content="<div>No patients</div>",
+            active_nav="chart",
+            patients=[],
+            current_patient=None,
+        )
+        html = resp.body.decode("utf-8")
+        self.assertIn("No active patient selected.", html)
+        self.assertIn("+ Admit Patient First", html)
+        self.assertNotIn('action="/api/hie/lab"', html)
+
+        empty_flowsheet = render_flowsheet_page({"id": "", "mrn": "UNASSIGNED"}, [])
+        self.assertIn("disabled", empty_flowsheet)
+
+        summary_html = render_chart_summary_page(
+            patient={"id": "p1", "name": "Test", "mrn": "123"},
+            observations=[],
+            recent_audit=[],
+        )
+        self.assertNotIn("MUTUAL_TLS VERIFIED", summary_html)
+        self.assertIn("PLAIN TCP MLLP (LOCAL DEV)", summary_html)
+
+        eng_html = render_engineering_page({"online": True}, patient_count=0, observation_count=0)
+        self.assertIn("uv run python tests/test_mllp_client.py", eng_html)
+
 
 if __name__ == "__main__":
     unittest.main()

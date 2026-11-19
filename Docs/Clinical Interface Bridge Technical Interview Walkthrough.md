@@ -38,7 +38,7 @@ flowchart TD
         ORU_SRC["Chemistry Analyzer\n(ORU_R01 Lab Batteries)"]
     end
 
-    subgraph MirthEngine ["NextGen Connect (Mirth Connect 4.4)"]
+    subgraph MirthEngine ["NextGen Connect (Mirth Connect 4.5.2)"]
         direction TB
         subgraph ADTChannel ["Channel 1: ADT Inbound (Port 6661)"]
             L1["MLLP TCP Listener\n(Buffer Framing: 0x0B ... 0x1C 0x0D)"]
@@ -133,14 +133,14 @@ flowchart TD
         // Triggers dedicated high-priority notification channel
     }
     ```
-  - This decouples panic alerting from batch FHIR ingestion, ensuring that life-threatening values (e.g., Potassium `6.9 mmol/L`) dispatch alerts within milliseconds.
+  - This decouples panic alerting from batch FHIR ingestion, ensuring that life-threatening values (e.g., Potassium `6.9 mmol/L`) are flagged immediately during `OBX-8` evaluation before downstream FHIR persistence completes.
 
 ---
 
 ### Q5: "How does this pipeline fit into enterprise EHR security (Epic, Cerner)?"
 **Answer:**
 - While inbound feed ingestion uses isolated internal network sockets (MLLP with optional TLS tunnel), outbound clinical querying and chart-embedded applications utilize **SMART on FHIR** with **OAuth 2.0**.
-- In our companion specification ([[04_Projects/clinical-interface-bridge/Docs/Epic API Process & Token Architecture|Epic API Process & Token Architecture]]), we detail:
+- In our companion specification ([Epic API Process & Token Architecture](Epic%20API%20Process%20%26%20Token%20Architecture.md)), we detail:
   - Granular scopes (`user/Patient.read`, `user/Observation.read`, `launch/patient`).
   - Ephemeral JWT access tokens (5 to 15-minute expirations).
   - **Refresh Token Rotation (RTR)** bound to active provider sessions (`online_access`), eliminating the security vulnerability of static master tokens.
@@ -156,10 +156,10 @@ In clinical hospital environments, EHR interfaces frequently experience intermit
 Architect and validate an automated, containerized MLLP-to-FHIR ingestion bridge with automated testing, robust error trapping, and zero PHI risk for public demonstration.
 
 ### Action
-1. **Container Orchestration**: Configured Docker Compose pairing NextGen Connect 4.4 and HAPI FHIR JPA server on isolated bridge networks, resolving port contention by assigning HAPI FHIR to host port 8082.
+1. **Container Orchestration**: Configured Docker Compose pairing NextGen Connect 4.5.2 and HAPI FHIR JPA server on isolated bridge networks, resolving port contention by assigning HAPI FHIR to host port 8082.
 2. **Defensive Transformation**: Authored JavaScript transformers with strict null-checking for optional HL7 fields (telecom, middle names, reference ranges) to guarantee zero uncaught runtime exceptions.
 3. **Automated Verification Harness**: Engineered a Python test harness (`tests/test_mllp_client.py`) and standard library unit test suite (`tests/test_unit_and_mock.py`) that generates synthetic v2.5.1 messages, tests MLLP framing/unwrapping, simulates socket servers, and validates downstream FHIR JSON schemas.
 4. **Panic Routing**: Implemented real-time panic value isolation on `OBX-8: HH/LL` for immediate clinical alerting.
 
 ### Result
-Delivered a self-contained, fully automated integration bridge capable of sub-second translation of HL7 v2 feeds into FHIR R4 resources with 100% test coverage across framing, ACK parsing, and mock socket handshakes.
+Delivered a self-contained, automated integration bridge translating HL7 v2.5.1 feeds into FHIR R4 resources, backed by an automated pytest suite (39/39 tests passing) covering MLLP framing, ACK parsing, mock socket handshakes, C-CDA parsing, loopback egress validation, portal routes, and UI templates.

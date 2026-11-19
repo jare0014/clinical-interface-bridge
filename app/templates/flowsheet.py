@@ -130,7 +130,7 @@ def render_chart_summary_page(
             <div><strong>Inbound ADT Port:</strong> <code>MLLP 6661</code></div>
             <div><strong>Inbound Lab Port:</strong> <code>MLLP 6662</code></div>
             <div><strong>FHIR Endpoint:</strong> <code>http://localhost:8082/fhir</code></div>
-            <div><strong>Encryption / Auth:</strong> <span class="badge badge-normal">MUTUAL_TLS VERIFIED</span></div>
+            <div><strong>Transport / Auth:</strong> <span class="badge badge-warn">PLAIN TCP MLLP (LOCAL DEV)</span></div>
           </div>
         </div>
       </div>
@@ -174,6 +174,13 @@ def render_flowsheet_page(patient: Dict[str, Any], observations: List[Dict[str, 
     else:
         rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No lab observations recorded for this patient. Click 'Transmit Lab (ORU)' in the top command ribbon to inject a mock laboratory observation.</td></tr>"
 
+    has_active_patient = bool(patient.get("id")) and patient.get("mrn") not in (None, "", "UNASSIGNED")
+    transmit_btn = (
+        '<button type="button" class="btn btn-primary" onclick="openModal(\'modal-transmit-lab\')">+ Transmit New Lab Result</button>'
+        if has_active_patient
+        else '<button type="button" class="btn btn-secondary" disabled title="Admit or select a patient first">+ Transmit New Lab Result</button>'
+    )
+
     return f"""
     {banner}
 
@@ -183,7 +190,7 @@ def render_flowsheet_page(patient: Dict[str, Any], observations: List[Dict[str, 
           <h3 class="card-title">Clinical Laboratory Flowsheet</h3>
           <span style="font-size:11.5px; color:var(--text-muted);">Standardized LOINC Normalized Observations with Panic Flag Detection</span>
         </div>
-        <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Transmit New Lab Result</button>
+        {transmit_btn}
       </div>
 
       <table class="clinical-table">

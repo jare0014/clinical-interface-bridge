@@ -164,13 +164,9 @@ def render_shell(
     """
 
     # Lab Modal
-    lab_modal = f"""
-    <div id="modal-transmit-lab" class="modal-overlay">
-      <div class="modal-content">
-        <div class="modal-header">
-          <span>Transmit Lab Results via HL7 v2 ORU R01 (Port 6662)</span>
-          <button class="close-btn" onclick="closeModal('modal-transmit-lab')">&times;</button>
-        </div>
+    has_active_patient = bool(current_pid and current_mrn)
+    if has_active_patient:
+        lab_modal_body = f"""
         <form method="post" action="/api/hie/lab">
           <input type="hidden" name="patient_id" value="{current_pid}">
           <input type="hidden" name="mrn" value="{current_mrn}">
@@ -180,7 +176,7 @@ def render_shell(
             </p>
             <div class="form-group">
               <label>Target Patient</label>
-              <input type="text" value="{current_patient.get('name', '') if current_patient else 'Active Patient'} (MRN: {current_mrn})" disabled>
+              <input type="text" value="{current_patient.get('name', '')} (MRN: {current_mrn})" disabled>
             </div>
             <div class="form-group">
               <label>Diagnostic Test to Transmit</label>
@@ -196,7 +192,30 @@ def render_shell(
             <button type="button" class="btn btn-secondary" onclick="closeModal('modal-transmit-lab')">Cancel</button>
             <button type="submit" class="btn btn-primary">Transmit MLLP Lab Packet</button>
           </div>
-        </form>
+        </form>"""
+    else:
+        lab_modal_body = """
+          <div class="modal-body">
+            <p style="color:var(--color-critical); font-weight:600; margin-top:0;">
+              No active patient selected.
+            </p>
+            <p style="color:var(--text-muted); margin-bottom:0;">
+              Admit or select a patient with a valid FHIR ID and MRN via HL7 v2 ADT A01 before transmitting lab observations.
+            </p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeModal('modal-transmit-lab')">Close</button>
+            <button type="button" class="btn btn-primary" onclick="closeModal('modal-transmit-lab'); openModal('modal-admit-patient');">+ Admit Patient First</button>
+          </div>"""
+
+    lab_modal = f"""
+    <div id="modal-transmit-lab" class="modal-overlay">
+      <div class="modal-content">
+        <div class="modal-header">
+          <span>Transmit Lab Results via HL7 v2 ORU R01 (Port 6662)</span>
+          <button class="close-btn" onclick="closeModal('modal-transmit-lab')">&times;</button>
+        </div>
+        {lab_modal_body}
       </div>
     </div>
     """

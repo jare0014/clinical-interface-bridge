@@ -1,6 +1,6 @@
 """AthenaPractice HIE Transmission Audit & Engineering Console Views.
 
-Renders cryptographic wire transmission ledgers, MLLP socket packet inspectors,
+Renders MLLP wire transmission ledgers, MLLP socket packet inspectors,
 synchronous MSA|AA acknowledgment traces, and HAPI FHIR / Mirth Connect telemetry.
 """
 
@@ -52,7 +52,7 @@ def render_audit_page(audit_trail: List[Dict[str, Any]]) -> str:
         <div>
           <h2 class="card-title" style="font-size:16px;">Mock Health Information Exchange (HIE) Wire & Security Audit</h2>
           <span style="font-size:11.5px; color:var(--text-muted);">
-            End-to-End Cryptographic Audit Log of Authorized Clinical Transmissions, MLLP Socket Frames, and Synchronous Application Accept (AA) ACKs
+            End-to-End Wire Audit Log of Authorized Clinical Transmissions, MLLP Socket Frames, and Synchronous Application Accept (AA) ACKs
           </span>
         </div>
         <div style="display:flex; gap:8px;">
@@ -145,7 +145,7 @@ def render_engineering_page(health: Dict[str, Any], patient_count: int, observat
         <h4 style="margin:0 0 8px 0; color:var(--athena-navy);">Quick CLI Commands</h4>
         <pre class="wire-box">
 # Run the automated end-to-end MLLP client test suite:
-python tests/test_mllp_client.py
+uv run python tests/test_mllp_client.py
 
 # Query live Patients from HAPI FHIR:
 curl.exe -s "http://localhost:8082/fhir/Patient?_sort=-_lastUpdated&_count=5" | jq .

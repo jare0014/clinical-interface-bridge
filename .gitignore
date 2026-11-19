@@ -62,3 +62,6 @@ extensions/
 Thumbs.db
 .vscode/
 .idea/
+
+# Private Dev Logs
+*Dev Log*.md
