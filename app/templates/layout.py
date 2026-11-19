@@ -44,13 +44,14 @@ def render_shell(
       <nav class="chart-tree">
         <a class="section-head {'active' if active_nav == 'chart' else ''}" href="/chart?patient_id={current_pid}">Chart Summary</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Flowsheet / Labs</a>
-        <a href="/chart?patient_id={current_pid}">Orders</a>
-        <a href="/chart?patient_id={current_pid}">Histories</a>
-        <a href="/chart?patient_id={current_pid}">Registration</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}">Allergies</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}">Medications</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}">Problem List</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}">Clinical Alerts</a>
+        <a href="/chart/flowsheet?patient_id={current_pid}">Orders</a>
+        <a href="/chart?patient_id={current_pid}#section-problems">Histories</a>
+        <a href="/chart?patient_id={current_pid}#section-registration">Registration</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Allergies</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Medications</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-problems">Problem List</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-alerts">Clinical Alerts</a>
+        <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Wire Audit</a>
       </nav>
 
       <nav class="sidebar-app-tabs">
@@ -64,10 +65,10 @@ def render_shell(
     command_bar_html = f"""
     <header class="command-ribbon">
       <div class="ribbon-tabs-bar">
-        <strong>Home</strong>
-        <span>Orders & Labs</span>
-        <span>HIE Exchange</span>
-        <span>System Admin</span>
+        <a class="{'active' if active_nav == 'chart' else ''}" href="/chart?patient_id={current_pid}">Home</a>
+        <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Orders &amp; Labs</a>
+        <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Exchange</a>
+        <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">System Admin</a>
       </div>
       
       <div class="ribbon-action-bar">
@@ -94,7 +95,7 @@ def render_shell(
         <a class="ribbon-btn" href="http://localhost:8082" target="_blank">
           <b>🌐</b>HAPI UI
         </a>
-        <a class="ribbon-btn" href="https://localhost:8443" target="_blank">
+        <a class="ribbon-btn" href="https://localhost:8443" target="_blank" title="Mirth Connect 4.5.2 REST API &amp; Launcher (Default login: admin / admin)">
           <b>🔀</b>Mirth Admin
         </a>
 
@@ -264,7 +265,7 @@ def render_patient_banner(patient: Dict[str, Any], active_subtab: str = "summary
     """Renders the authentic AthenaPractice demographic banner."""
     pid = patient.get("id", "")
     return f"""
-    <section class="patient-banner">
+    <section id="section-registration" class="patient-banner">
       <div class="banner-top">
         <div>
           <span class="banner-name">{patient.get('name', 'Unknown')}</span>

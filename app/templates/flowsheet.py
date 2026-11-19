@@ -19,7 +19,6 @@ def render_chart_summary_page(
 
     # Critical Alerts section
     critical_obs = [obs for obs in observations if obs.get("isCritical")]
-    alerts_html = ""
     if critical_obs:
         alert_rows = "".join(
             f"""
@@ -34,7 +33,7 @@ def render_chart_summary_page(
             for obs in critical_obs
         )
         alerts_html = f"""
-        <div class="card-panel" style="border-color:#ffcdd2;">
+        <div id="section-alerts" class="card-panel" style="border-color:#ffcdd2;">
           <div class="card-title-bar">
             <h3 class="card-title" style="color:var(--color-critical);">Clinical Alerts & Panic Values</h3>
             <span class="badge badge-panic">{len(critical_obs)} Active</span>
@@ -42,6 +41,33 @@ def render_chart_summary_page(
           {alert_rows}
         </div>
         """
+    else:
+        alerts_html = """
+        <div id="section-alerts" class="card-panel" style="border-color:#c8e6c9; background:#fbfefb; padding:10px 16px;">
+          <div class="card-title-bar" style="margin-bottom:0;">
+            <h3 class="card-title" style="color:var(--color-success);">Clinical Alerts & Panic Values</h3>
+            <span class="badge badge-normal">No Active Critical Alerts</span>
+          </div>
+        </div>
+        """
+
+    has_hyperkalemia = any(
+        obs.get("loinc") == "2823-3"
+        and (
+            obs.get("isCritical")
+            or obs.get("flagCode") in ("H", "HH", "HU", "PANIC", "CRIT")
+        )
+        for obs in observations
+    )
+    problem_items = [
+        "<li><strong>Essential Hypertension (I10)</strong> · Active</li>",
+        "<li><strong>Routine Outpatient Follow-Up (Z00.00)</strong> · Stable</li>",
+    ]
+    if has_hyperkalemia:
+        problem_items.append(
+            "<li><strong>Hyperkalemia (E87.5)</strong> · Flagged via Chemistry Panel <span class='badge badge-panic' style='margin-left:6px;'>Active Alert</span></li>"
+        )
+    problem_list_html = "\n            ".join(problem_items)
 
     # Recent Observations Table
     obs_rows = ""
@@ -72,7 +98,7 @@ def render_chart_summary_page(
 
     <div style="display:grid; grid-template-columns: 2fr 1fr; gap:14px;">
       <div>
-        <div class="card-panel">
+        <div id="section-labs" class="card-panel">
           <div class="card-title-bar">
             <h3 class="card-title">Recent Clinical Observations & Labs</h3>
             <a href="/chart/flowsheet?patient_id={patient.get('id', '')}" style="color:var(--athena-blue); font-weight:600; font-size:11.5px;">View Full Flowsheet &raquo;</a>
@@ -94,32 +120,33 @@ def render_chart_summary_page(
           </table>
         </div>
 
-        <div class="card-panel">
+        <div id="section-problems" class="card-panel">
           <div class="card-title-bar">
             <h3 class="card-title">Clinical Problem List</h3>
             <span class="badge badge-normal">Active (Reconciled)</span>
           </div>
           <ul style="margin:0; padding-left:20px; font-size:12px; line-height:1.6;">
-            <li><strong>Essential Hypertension (ICD-10 I10)</strong> · Diagnosed 2024 · Stable</li>
-            <li><strong>Type 2 Diabetes Mellitus without complications (E11.9)</strong> · Reconciled via CCDA</li>
-            <li><strong>Hyperkalemia (E87.5)</strong> · Monitored via Chemistry Panel</li>
+            {problem_list_html}
           </ul>
         </div>
       </div>
 
       <div>
-        <div class="card-panel">
+        <div id="section-meds" class="card-panel">
           <div class="card-title-bar">
-            <h3 class="card-title">Active Medications</h3>
+            <h3 class="card-title">Active Medications & Allergies</h3>
           </div>
           <ul style="margin:0; padding-left:18px; font-size:12px; line-height:1.6;">
             <li>Lisinopril 10 mg Oral Tablet · Daily</li>
             <li>Metformin 500 mg Oral Tablet · Twice Daily</li>
             <li>Atorvastatin 20 mg Oral Tablet · At Bedtime</li>
           </ul>
+          <div style="margin-top:10px; padding-top:8px; border-top:1px solid #eef3f7; font-size:11.5px; color:var(--text-muted);">
+            <strong>Allergies:</strong> No Known Drug Allergies (NKDA)
+          </div>
         </div>
 
-        <div class="card-panel">
+        <div id="section-wire" class="card-panel">
           <div class="card-title-bar">
             <h3 class="card-title">HIE Transmission Provenance</h3>
           </div>

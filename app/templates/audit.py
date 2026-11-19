@@ -116,6 +116,7 @@ def render_engineering_page(health: Dict[str, Any], patient_count: int, observat
           <div style="margin-bottom:8px;"><span class="badge badge-normal">ONLINE (4.5.2)</span></div>
           <div style="font-size:11.5px; line-height:1.6;">
             <div><strong>Admin Web:</strong> <code>https://localhost:8443</code></div>
+            <div><strong>Default Login:</strong> <code>admin</code> / <code>admin</code> (REST API &amp; Desktop Launcher)</div>
             <div><strong>HTTP Web:</strong> <code>http://localhost:8081</code></div>
             <div><strong>ADT Port:</strong> <code>MLLP 6661 (Active)</code></div>
             <div><strong>ORU Lab Port:</strong> <code>MLLP 6662 (Active)</code></div>

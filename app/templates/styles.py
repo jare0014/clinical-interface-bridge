@@ -26,6 +26,7 @@ CSS = """
 }
 
 * { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg-workspace); color: var(--text-primary); font-size: 13px; }
 a { color: inherit; text-decoration: none; }
 
@@ -59,8 +60,9 @@ a { color: inherit; text-decoration: none; }
 /* Command Ribbon */
 .command-ribbon { background: #fff; border-bottom: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
 .ribbon-tabs-bar { display: flex; gap: 14px; padding: 4px 14px 0; background: #ebf3f8; border-bottom: 1px solid var(--border-light); font-size: 12px; }
-.ribbon-tabs-bar strong { color: var(--athena-blue); border-bottom: 3px solid var(--athena-blue); padding: 5px 8px; font-weight: 700; cursor: pointer; }
-.ribbon-tabs-bar span { color: var(--text-muted); padding: 5px 8px; cursor: pointer; }
+.ribbon-tabs-bar a, .ribbon-tabs-bar span { color: var(--text-muted); padding: 5px 8px; cursor: pointer; border-bottom: 3px solid transparent; transition: color 0.15s, border-color 0.15s; }
+.ribbon-tabs-bar a:hover { color: var(--athena-navy); }
+.ribbon-tabs-bar a.active, .ribbon-tabs-bar strong { color: var(--athena-blue); border-bottom: 3px solid var(--athena-blue); padding: 5px 8px; font-weight: 700; cursor: pointer; }
 
 .ribbon-action-bar { display: flex; gap: 10px; padding: 8px 14px; background: #fafcfe; overflow-x: auto; align-items: center; }
 .ribbon-btn { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 4px 8px; text-align: center; cursor: pointer; min-width: 65px; color: var(--athena-navy); font-size: 11px; transition: all 0.15s; }
@@ -99,6 +101,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Cards & Panels */
 .card-panel { background: #fff; border: 1px solid var(--border-light); border-radius: 4px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+.card-panel:target, .patient-banner:target { box-shadow: 0 0 0 2px var(--athena-blue); transition: box-shadow 0.2s ease; }
 .card-title-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .card-title { font-size: 14px; font-weight: 700; color: var(--athena-navy); margin: 0; }
 

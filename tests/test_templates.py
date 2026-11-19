@@ -171,6 +171,58 @@ class TestModularTemplates(unittest.TestCase):
 
         eng_html = render_engineering_page({"online": True}, patient_count=0, observation_count=0)
         self.assertIn("uv run python tests/test_mllp_client.py", eng_html)
+        self.assertIn("admin", eng_html)
+
+    def test_dynamic_hyperkalemia_and_navigation_anchors(self):
+        """Verifies Hyperkalemia only renders on elevated potassium and chart anchors/tabs are wired."""
+        patient = {"id": "p1", "name": "Vance, Arthur", "mrn": "MRN105955"}
+
+        normal_obs = [
+            {
+                "testName": "Potassium [Moles/volume] in Serum or Plasma",
+                "loinc": "2823-3",
+                "value": "4.2",
+                "units": "mmol/L",
+                "refRange": "3.5-5.1",
+                "isCritical": False,
+                "flagCode": "N",
+                "flagDisplay": "Normal",
+                "effective": "2026-11-19T12:00:00Z",
+                "status": "Final",
+            }
+        ]
+        normal_summary = render_chart_summary_page(patient, normal_obs, [])
+        self.assertNotIn("Hyperkalemia (E87.5)", normal_summary)
+        self.assertIn("No Active Critical Alerts", normal_summary)
+        self.assertIn('id="section-alerts"', normal_summary)
+        self.assertIn('id="section-problems"', normal_summary)
+        self.assertIn('id="section-meds"', normal_summary)
+        self.assertIn('id="section-registration"', normal_summary)
+
+        critical_obs = [
+            {
+                **normal_obs[0],
+                "value": "6.9",
+                "isCritical": True,
+                "flagCode": "HH",
+                "flagDisplay": "Significantly high",
+            }
+        ]
+        critical_summary = render_chart_summary_page(patient, critical_obs, [])
+        self.assertIn("Hyperkalemia (E87.5)", critical_summary)
+        self.assertIn("CRITICAL LAB ALERT", critical_summary)
+
+        shell_html = render_shell(
+            title="Chart",
+            body_content=normal_summary,
+            active_nav="chart",
+            patients=[patient],
+            current_patient=patient,
+        ).body.decode("utf-8")
+        self.assertIn('href="/chart/flowsheet?patient_id=p1">Orders &amp; Labs</a>', shell_html)
+        self.assertIn('href="/hie/audit">HIE Exchange</a>', shell_html)
+        self.assertIn('href="/engineering">System Admin</a>', shell_html)
+        self.assertIn('href="/chart?patient_id=p1#section-alerts"', shell_html)
 
 
 if __name__ == "__main__":
