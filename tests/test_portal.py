@@ -105,6 +105,54 @@ class TestAthenaPracticePortal(unittest.TestCase):
         self.assertEqual(resp.headers.get("location"), "/chart")
         mock_tx.assert_not_called()
 
+    def test_referrals_page_and_zero_phi_scrubbing(self):
+        resp = self.client.get("/chart/referrals?provider_npi=1234567890&doc_source=combined")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Dr. Marcus Welch, MD", resp.text)
+        self.assertIn("Oligoclonal Bands in CSF", resp.text)
+        self.assertIn("[REDACTED-NAME]", resp.text)
+        rag_section = resp.text.split('id="zero-phi-rag"', 1)[1].split("<!-- === NEXT", 1)[0].split('id="raw-ccda-xml"', 1)[0]
+        self.assertNotIn("Patient Eleanor Vance", rag_section)
+
+        resp_lin = self.client.get("/chart/referrals?provider_npi=9876543210&doc_source=brain_mri")
+        self.assertEqual(resp_lin.status_code, 200)
+        self.assertIn("Dr. Sarah Lin, MD", resp_lin.text)
+
+    def test_cpoe_multi_analyte_panel_and_raw_hl7_workbench(self):
+        sim = HIESimulator()
+        sent_frames = []
+
+        def fake_send_mllp(port, payload):
+            sent_frames.append((port, payload))
+            return True, "MSH|^~\\&|MIRTH|CORE|LIS|HOSP|20261119||ACK|C1|P|2.5.1\rMSA|AA|C1|Accepted\r"
+
+        with patch.object(sim, "_send_mllp", side_effect=fake_send_mllp):
+            tx = sim.transmit_lab_result(
+                mrn="MRN777888",
+                first_name="Arthur",
+                last_name="Vance",
+                test_type="bmp_renal_hyperkalemia",
+                custom_analytes={"2823-3": "7.1"},
+            )
+            self.assertEqual(len(sent_frames), 7)
+            raw_tx = sim.transmit_raw_hl7(
+                port=6662,
+                raw_er7="MSH|^~\\&|LIS|LAB|MIRTH|CORE|20261119||ORU^R01|CTL99|P|2.5.1\nPID|1||MRN777888\nOBX|1|NM|2823-3^K^LN|1|4.2|mmol/L|3.5-5.1|N",
+            )
+
+        self.assertTrue(tx["success"])
+        self.assertEqual(len(sent_frames), 8)
+        self.assertIn("OBX|7|", tx["rawEr7"])
+        self.assertIn("7.1|mmol/L|3.5-5.1|HH|", tx["rawEr7"])
+        self.assertTrue(raw_tx["success"])
+        self.assertIn("CTL99", raw_tx["id"])
+
+    def test_audit_page_renders_lis_raw_workbench(self):
+        resp = self.client.get("/hie/audit")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("External HIE / Reference Lab (LIS) Raw MLLP Workbench", resp.text)
+        self.assertIn('action="/api/hie/raw"', resp.text)
+
 
 if __name__ == "__main__":
     unittest.main()

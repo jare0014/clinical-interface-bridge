@@ -38,14 +38,15 @@ def render_shell(
       
       <div class="sidebar-box">
         <strong>Documents for Edit ({docs_for_edit_count})</strong>
-        <button type="button" class="btn-small" onclick="openModal('modal-transmit-lab')">+ Transmit Lab Result</button>
+        <button type="button" class="btn-small" onclick="openModal('modal-transmit-lab')">+ Order Lab Panel (CPOE)</button>
       </div>
 
       <nav class="chart-tree">
         <a class="section-head {'active' if active_nav == 'chart' else ''}" href="/chart?patient_id={current_pid}">Chart Summary</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Flowsheet / Labs</a>
-        <a href="/chart/flowsheet?patient_id={current_pid}">Orders</a>
-        <a href="/chart?patient_id={current_pid}#section-problems">Histories</a>
+        <a class="{'active' if active_nav == 'referrals' else ''}" href="/chart/referrals?patient_id={current_pid}">C-CDA Referrals</a>
+        <a href="javascript:void(0)" onclick="openModal('modal-transmit-lab')">Orders (CPOE)</a>
+        <a href="/chart/referrals?patient_id={current_pid}">Histories &amp; Consults</a>
         <a href="/chart?patient_id={current_pid}#section-registration">Registration</a>
         <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Allergies</a>
         <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Medications</a>
@@ -55,7 +56,7 @@ def render_shell(
       </nav>
 
       <nav class="sidebar-app-tabs">
-        <a class="{'active' if active_nav == 'chart' or active_nav == 'flowsheet' else ''}" href="/chart?patient_id={current_pid}">Chart</a>
+        <a class="{'active' if active_nav in ('chart', 'flowsheet', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Chart</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Transmission Audit</a>
         <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">Engineering Console</a>
       </nav>
@@ -65,7 +66,7 @@ def render_shell(
     command_bar_html = f"""
     <header class="command-ribbon">
       <div class="ribbon-tabs-bar">
-        <a class="{'active' if active_nav == 'chart' else ''}" href="/chart?patient_id={current_pid}">Home</a>
+        <a class="{'active' if active_nav in ('chart', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Home</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Orders &amp; Labs</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Exchange</a>
         <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">System Admin</a>
@@ -76,7 +77,7 @@ def render_shell(
           <b>➕</b>Admit Patient (ADT)
         </button>
         <button type="button" class="ribbon-btn alert" onclick="openModal('modal-transmit-lab')">
-          <b>🧪</b>Transmit Lab (ORU)
+          <b>📋</b>Order Lab Panel (CPOE)
         </button>
         <div class="ribbon-spacer"></div>
         <a class="ribbon-btn" href="/chart?patient_id={current_pid}">
@@ -85,8 +86,11 @@ def render_shell(
         <a class="ribbon-btn" href="/chart/flowsheet?patient_id={current_pid}">
           <b>☷</b>Flowsheet / Labs
         </a>
+        <a class="ribbon-btn" href="/chart/referrals?patient_id={current_pid}">
+          <b>🗂️</b>C-CDA Referrals
+        </a>
         <a class="ribbon-btn" href="/hie/audit">
-          <b>📋</b>HIE Wire Audit
+          <b>🔀</b>HIE Wire Audit
         </a>
         <div class="ribbon-spacer"></div>
         <a class="ribbon-btn" href="/engineering">
@@ -164,7 +168,7 @@ def render_shell(
     </div>
     """
 
-    # Lab Modal
+    # Lab Modal (CPOE Order -> LIS ORU Fulfillment)
     has_active_patient = bool(current_pid and current_mrn)
     if has_active_patient:
         lab_modal_body = f"""
@@ -173,25 +177,77 @@ def render_shell(
           <input type="hidden" name="mrn" value="{current_mrn}">
           <div class="modal-body">
             <p style="color:var(--text-muted); margin-top:0;">
-              Transmits an HL7 v2.5.1 ORU_R01 observation packet over MLLP to <code>localhost:6662</code>. Mirth maps it into a FHIR R4 Observation resource, verifies panic flags, and commits it to HAPI FHIR JPA.
+              Places a signed clinician CPOE order (<code>ORM^O01</code>) and simulates Reference Lab (LIS) fulfillment returning a multi-analyte <code>ORU^R01</code> result panel over MLLP <code>localhost:6662</code> through Mirth Connect to HAPI FHIR JPA.
             </p>
-            <div class="form-group">
-              <label>Target Patient</label>
-              <input type="text" value="{current_patient.get('name', '')} (MRN: {current_mrn})" disabled>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>Target Patient</label>
+                <input type="text" value="{current_patient.get('name', '')} (MRN: {current_mrn})" disabled>
+              </div>
+              <div class="form-group">
+                <label>Ordering Provider (NPI)</label>
+                <select name="ordering_provider">
+                  <option value="1234567890^Welch^Marcus^MD">Dr. Marcus Welch, MD (1234567890)</option>
+                  <option value="1122334455^Evans^David^MD">Dr. David Evans, MD (1122334455)</option>
+                  <option value="9876543210^Lin^Sarah^MD">Dr. Sarah Lin, MD (9876543210)</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
+              <div class="form-group">
+                <label>Order Priority</label>
+                <select name="order_priority">
+                  <option value="STAT">STAT (Immediate)</option>
+                  <option value="ROUTINE">Routine</option>
+                  <option value="TIMED">Timed / AM Draw</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Clinical Indication (ICD-10)</label>
+                <select name="icd10_reason">
+                  <option value="N17.9 / E87.5^Renal & Electrolyte Monitoring">N17.9 / E87.5 — Renal &amp; Electrolyte Monitoring</option>
+                  <option value="G35^Multiple Sclerosis DMT Monitoring">G35 — Multiple Sclerosis DMT Monitoring</option>
+                  <option value="G40.909^Epilepsy ASM Therapeutic Monitoring">G40.909 — Epilepsy ASM Therapeutic Monitoring</option>
+                  <option value="I10^Essential Hypertension Baseline">I10 — Essential Hypertension Baseline</option>
+                </select>
+              </div>
             </div>
             <div class="form-group">
-              <label>Diagnostic Test to Transmit</label>
+              <label>Orderable LOINC Panel &amp; LIS Return Scenario</label>
               <select name="test_type">
-                <option value="potassium_critical">⚠️ Potassium (Serum) - 6.9 mmol/L [CRITICAL PANIC - HH]</option>
-                <option value="potassium_normal">Potassium (Serum) - 4.2 mmol/L [Normal - N]</option>
-                <option value="glucose_high">Glucose (Serum) - 185 mg/dL [Elevated - H]</option>
-                <option value="creatinine_normal">Creatinine (Serum) - 0.9 mg/dL [Normal - N]</option>
+                <option value="bmp_renal_hyperkalemia">Basic Metabolic Panel (BMP · 7 Analytes) — LIS Return: Acute Renal / Critical K+ 6.9 HH</option>
+                <option value="bmp_routine">Basic Metabolic Panel (BMP · 8 Analytes) — LIS Return: Normal Outpatient Baseline</option>
+                <option value="cmp_metabolic">Comprehensive Metabolic Panel (CMP · 7 Analytes) — LIS Return: Hyperglycemia (Glu 214 H)</option>
+                <option value="neuro_asm_panel">Neurology ASM &amp; Electrolyte Panel (5 Analytes) — LIS Return: Therapeutic Keppra/Depakote</option>
               </select>
+            </div>
+            <div style="background:#f5f9fc; border:1px solid #d5e3ef; border-radius:4px; padding:10px; margin-bottom:4px;">
+              <div style="font-size:11px; font-weight:700; color:var(--athena-navy); margin-bottom:6px;">
+                Optional LIS Reference Analyzer Overrides (Leave blank to use panel defaults):
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>K+ (mmol/L)</label>
+                  <input type="text" name="custom_k_val" placeholder="e.g. 6.9">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Cr (mg/dL)</label>
+                  <input type="text" name="custom_cr_val" placeholder="e.g. 2.3">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Na+ (mmol/L)</label>
+                  <input type="text" name="custom_na_val" placeholder="e.g. 137">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Glucose (mg/dL)</label>
+                  <input type="text" name="custom_glu_val" placeholder="e.g. 185">
+                </div>
+              </div>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="closeModal('modal-transmit-lab')">Cancel</button>
-            <button type="submit" class="btn btn-primary">Transmit MLLP Lab Packet</button>
+            <button type="submit" class="btn btn-primary">Sign CPOE Order &amp; Receive LIS Panel (MLLP :6662)</button>
           </div>
         </form>"""
     else:
@@ -201,7 +257,7 @@ def render_shell(
               No active patient selected.
             </p>
             <p style="color:var(--text-muted); margin-bottom:0;">
-              Admit or select a patient with a valid FHIR ID and MRN via HL7 v2 ADT A01 before transmitting lab observations.
+              Admit or select a patient with a valid FHIR ID and MRN via HL7 v2 ADT A01 before placing diagnostic CPOE lab orders.
             </p>
           </div>
           <div class="modal-footer">
@@ -213,7 +269,7 @@ def render_shell(
     <div id="modal-transmit-lab" class="modal-overlay">
       <div class="modal-content">
         <div class="modal-header">
-          <span>Transmit Lab Results via HL7 v2 ORU R01 (Port 6662)</span>
+          <span>CPOE Diagnostic Lab Order Entry (ORM^O01 &rarr; Reference Lab LIS Fulfillment)</span>
           <button class="close-btn" onclick="closeModal('modal-transmit-lab')">&times;</button>
         </div>
         {lab_modal_body}
@@ -309,6 +365,7 @@ def render_patient_banner(patient: Dict[str, Any], active_subtab: str = "summary
     <nav class="patient-subtabs">
       <a class="{'active' if active_subtab == 'summary' else ''}" href="/chart?patient_id={pid}">Chart Summary</a>
       <a class="{'active' if active_subtab == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={pid}">Flowsheet / Labs</a>
+      <a class="{'active' if active_subtab == 'referrals' else ''}" href="/chart/referrals?patient_id={pid}">C-CDA Referrals &amp; Pre-Visit Brief</a>
       <a class="{'active' if active_subtab == 'raw' else ''}" href="javascript:void(0)" onclick="toggleRaw('raw-patient-json')">Raw FHIR Resource</a>
     </nav>
 

@@ -12,6 +12,7 @@ from app.templates.layout import (
 from app.templates.flowsheet import (
     render_chart_summary_page,
     render_flowsheet_page,
+    render_referrals_page,
 )
 from app.templates.audit import (
     render_audit_page,
@@ -24,6 +25,7 @@ __all__ = [
     "render_patient_banner",
     "render_chart_summary_page",
     "render_flowsheet_page",
+    "render_referrals_page",
     "render_audit_page",
     "render_engineering_page",
 ]

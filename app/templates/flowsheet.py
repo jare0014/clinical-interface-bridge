@@ -4,6 +4,7 @@ Renders LOINC-normalized lab panels, critical panic value callouts,
 active problem lists, medication summaries, and historical flowsheet grids.
 """
 
+import html
 from typing import Any, Dict, List
 
 from app.templates.layout import render_patient_banner
@@ -72,7 +73,7 @@ def render_chart_summary_page(
     # Recent Observations Table
     obs_rows = ""
     if observations:
-        for obs in observations[:5]:
+        for obs in observations[:8]:
             flag_badge = f"<span class='badge badge-normal'>NORMAL</span>"
             if obs.get("isCritical"):
                 flag_badge = f"<span class='badge badge-panic'>{obs.get('flagCode', 'HH')} CRITICAL</span>"
@@ -90,7 +91,7 @@ def render_chart_summary_page(
             </tr>
             """
     else:
-        obs_rows = "<tr><td colspan='6' style='text-align:center; padding:20px; color:var(--text-muted);'>No lab observations recorded yet for this patient. Click 'Transmit Lab (ORU)' above to simulate an inbound lab feed.</td></tr>"
+        obs_rows = "<tr><td colspan='6' style='text-align:center; padding:20px; color:var(--text-muted);'>No lab observations recorded yet for this patient. Click 'Order Lab Panel (CPOE)' above to place an order for LIS fulfillment.</td></tr>"
 
     return f"""
     {banner}
@@ -199,13 +200,13 @@ def render_flowsheet_page(patient: Dict[str, Any], observations: List[Dict[str, 
             </tr>
             """
     else:
-        rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No lab observations recorded for this patient. Click 'Transmit Lab (ORU)' in the top command ribbon to inject a mock laboratory observation.</td></tr>"
+        rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No lab observations recorded for this patient. Click 'Order Lab Panel (CPOE)' in the top command ribbon to place an order or use HIE Wire Audit to inject an external LIS ORU feed.</td></tr>"
 
     has_active_patient = bool(patient.get("id")) and patient.get("mrn") not in (None, "", "UNASSIGNED")
     transmit_btn = (
-        '<button type="button" class="btn btn-primary" onclick="openModal(\'modal-transmit-lab\')">+ Transmit New Lab Result</button>'
+        '<button type="button" class="btn btn-primary" onclick="openModal(\'modal-transmit-lab\')">+ Order Lab Panel (CPOE)</button>'
         if has_active_patient
-        else '<button type="button" class="btn btn-secondary" disabled title="Admit or select a patient first">+ Transmit New Lab Result</button>'
+        else '<button type="button" class="btn btn-secondary" disabled title="Admit or select a patient first">+ Order Lab Panel (CPOE)</button>'
     )
 
     return f"""
@@ -237,5 +238,179 @@ def render_flowsheet_page(patient: Dict[str, Any], observations: List[Dict[str, 
           {rows}
         </tbody>
       </table>
+    </div>
+    """
+
+
+def render_referrals_page(
+    patient: Dict[str, Any],
+    provider_npi: str,
+    doc_source: str,
+    staging_bundle: Any,
+    redacted_chunks: List[Dict[str, Any]],
+    raw_xml_preview: str,
+) -> str:
+    """Renders the C-CDA R2.1 Referral Intake & Zero-PHI Subspecialty Pre-Visit Staging view."""
+    banner = render_patient_banner(patient, active_subtab="referrals")
+    pid = patient.get("id", "")
+
+    providers = [
+        ("1234567890", "Dr. Marcus Welch, MD — Multiple Sclerosis & Neuro-Immunology"),
+        ("1122334455", "Dr. David Evans, MD — Comprehensive Epilepsy"),
+        ("9876543210", "Dr. Sarah Lin, MD — Headache Medicine & Facial Pain"),
+    ]
+    provider_opts = "".join(
+        f'<option value="{npi}" {"selected" if npi == provider_npi else ""}>{label}</option>'
+        for npi, label in providers
+    )
+
+    docs = [
+        ("combined", "Combined CareEverywhere Package (Neurology Consult + Brain MRA)"),
+        ("neuro_consult", "C-CDA Consult Note (sample_neuro_consult.xml)"),
+        ("brain_mri", "C-CDA Radiology Report (sample_brain_mri.xml)"),
+    ]
+    doc_opts = "".join(
+        f'<option value="{key}" {"selected" if key == doc_source else ""}>{label}</option>'
+        for key, label in docs
+    )
+
+    # Discrete LOINC Labs
+    lab_rows = ""
+    if staging_bundle.deterministic_labs:
+        for lab in staging_bundle.deterministic_labs:
+            lab_rows += f"""
+            <tr>
+              <td><code>{html.escape(str(lab.get('code', '-')))}</code></td>
+              <td><strong>{html.escape(str(lab.get('name', '-')))}</strong></td>
+              <td><strong>{html.escape(str(lab.get('value', '-')))}</strong> {html.escape(str(lab.get('unit', '')))}</td>
+              <td>{html.escape(str(lab.get('date', '-')))}</td>
+            </tr>
+            """
+    else:
+        lab_rows = "<tr><td colspan='4' style='text-align:center; color:var(--text-muted); padding:14px;'>No specialty-mandatory CSF / ASM serum LOINC matches in selected C-CDA extract.</td></tr>"
+
+    # Medications
+    if staging_bundle.deterministic_meds:
+        med_items = "".join(
+            f"<li><strong>{html.escape(str(m.get('name', '')))}</strong> · {html.escape(str(m.get('status', 'Active')))} <span class='badge badge-mllp'>{html.escape(str(m.get('matched_class', '')))}</span></li>"
+            for m in staging_bundle.deterministic_meds
+        )
+    else:
+        med_items = "<li style='color:var(--text-muted);'>No targeted preventive / DMT medication classes matched this filter.</li>"
+
+    # Imaging
+    if staging_bundle.deterministic_imaging:
+        img_items = "".join(
+            f"<li><strong>{html.escape(str(img.get('modality', '')))}</strong> · {html.escape(str(img.get('summary', '')))}</li>"
+            for img in staging_bundle.deterministic_imaging
+        )
+    else:
+        img_items = "<li style='color:var(--text-muted);'>No mandatory specialty imaging modalities flagged for this subspecialty filter.</li>"
+
+    # Zero-PHI Scrubbed Semantic RAG Chunks
+    chunk_cards = ""
+    if redacted_chunks:
+        for idx, c in enumerate(redacted_chunks, start=1):
+            sec_title = html.escape(str(c.get("section_title") or c.get("section_type", "Clinical Section")))
+            score = c.get("score", 0.0)
+            scrubbed_text = html.escape(str(c.get("scrubbed_text", c.get("text", ""))))
+            chunk_cards += f"""
+            <div style="background:#f8fbfe; border:1px solid #d5e3ef; border-left:4px solid var(--athena-blue); border-radius:4px; padding:10px 12px; margin-bottom:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="color:var(--athena-navy); font-size:12px;">Chunk {idx}: {sec_title}</strong>
+                <span class="badge badge-normal">Score: {score}</span>
+              </div>
+              <div style="font-size:12px; line-height:1.5; color:var(--text-primary);">{scrubbed_text}</div>
+            </div>
+            """
+    else:
+        chunk_cards = "<p style='color:var(--text-muted);'>No semantic narrative chunks matched retrieval threshold.</p>"
+
+    return f"""
+    {banner}
+
+    <div class="card-panel">
+      <div class="card-title-bar">
+        <div>
+          <h3 class="card-title">C-CDA R2.1 Referral Intake &amp; Subspecialty Pre-Visit Brief</h3>
+          <span style="font-size:11.5px; color:var(--text-muted);">Deterministic Provider Preference Matrix (<code>config/provider_preferences.yaml</code>) + Local Zero-PHI Semantic Retrieval</span>
+        </div>
+        <span class="badge badge-normal">HIPAA SAFE HARBOR: 18 IDENTIFIERS SCRUBBED</span>
+      </div>
+
+      <form method="get" action="/chart/referrals" style="display:grid; grid-template-columns: 1.3fr 1.3fr auto; gap:10px; align-items:end; background:#f5f9fc; border:1px solid #d5e3ef; padding:12px; border-radius:4px; margin-bottom:14px;">
+        <input type="hidden" name="patient_id" value="{html.escape(str(pid))}">
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Attending Subspecialist Profile (Deterministic Filter)</label>
+          <select name="provider_npi" onchange="this.form.submit()">
+            {provider_opts}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Inbound C-CDA R2.1 CareEverywhere Document</label>
+          <select name="doc_source" onchange="this.form.submit()">
+            {doc_opts}
+          </select>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary">Apply Filter</button>
+        </div>
+      </form>
+
+      <div style="background:#eef6fd; border-left:4px solid var(--athena-blue); padding:10px 14px; border-radius:3px; margin-bottom:14px;">
+        <div style="font-size:11.5px; font-weight:700; color:var(--athena-navy); margin-bottom:4px;">
+          Clinical Prompt Directive · {html.escape(staging_bundle.provider_name)} ({html.escape(staging_bundle.provider_subspecialty)})
+        </div>
+        <div style="font-size:12px; color:var(--text-primary); line-height:1.5;">
+          {html.escape(staging_bundle.prompt_directive.strip())}
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
+        <div>
+          <div class="card-panel" style="margin-bottom:12px;">
+            <div class="card-title-bar">
+              <h4 class="card-title">Mandatory Discrete Labs (LOINC-Matched)</h4>
+              <span class="badge badge-mllp">{len(staging_bundle.deterministic_labs)} Matched</span>
+            </div>
+            <table class="clinical-table">
+              <thead>
+                <tr><th>LOINC</th><th>Test Name</th><th>Value</th><th>Date</th></tr>
+              </thead>
+              <tbody>{lab_rows}</tbody>
+            </table>
+          </div>
+
+          <div class="card-panel" style="margin-bottom:0;">
+            <div class="card-title-bar">
+              <h4 class="card-title">Mandatory Medications &amp; Imaging Matches</h4>
+            </div>
+            <strong style="font-size:11.5px; color:var(--athena-navy);">Targeted Medications / DMT Trials:</strong>
+            <ul style="margin:6px 0 10px 0; padding-left:18px; font-size:12px; line-height:1.6;">{med_items}</ul>
+            <strong style="font-size:11.5px; color:var(--athena-navy);">Targeted Neuro-Imaging &amp; Procedures:</strong>
+            <ul style="margin:6px 0 0 0; padding-left:18px; font-size:12px; line-height:1.6;">{img_items}</ul>
+          </div>
+        </div>
+
+        <div>
+          <div id="zero-phi-rag" class="card-panel" style="margin-bottom:12px;">
+            <div class="card-title-bar">
+              <h4 class="card-title">Zero-PHI Semantic Narrative Retrieval</h4>
+              <span class="badge badge-ack">LOCAL SQLITE VECTOR INDEX</span>
+            </div>
+            {chunk_cards}
+          </div>
+
+          <div class="card-panel" style="margin-bottom:0;">
+            <div class="card-title-bar" style="margin-bottom:6px;">
+              <h4 class="card-title">Inbound C-CDA R2.1 XML Source</h4>
+              <button type="button" class="btn btn-secondary" style="font-size:11px; padding:3px 10px;" onclick="toggleRaw('raw-ccda-xml')">Toggle C-CDA XML</button>
+            </div>
+            <div id="raw-ccda-xml" style="display:none;">
+              <pre class="wire-box" style="max-height:260px;">{html.escape(raw_xml_preview)}</pre>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     """

@@ -4,11 +4,12 @@ Renders MLLP wire transmission ledgers, MLLP socket packet inspectors,
 synchronous MSA|AA acknowledgment traces, and HAPI FHIR / Mirth Connect telemetry.
 """
 
+import html
 from typing import Any, Dict, List
 
 
-def render_audit_page(audit_trail: List[Dict[str, Any]]) -> str:
-    """Renders the comprehensive HIE transmission and wire protocol audit page."""
+def render_audit_page(audit_trail: List[Dict[str, Any]], sample_mrn: str = "MRN105955") -> str:
+    """Renders the comprehensive HIE transmission and wire protocol audit page plus LIS raw MLLP workbench."""
     rows = ""
     if audit_trail:
         for idx, tx in enumerate(audit_trail):
@@ -16,10 +17,10 @@ def render_audit_page(audit_trail: List[Dict[str, Any]]) -> str:
             raw_id = f"tx-wire-{idx}"
             rows += f"""
             <tr>
-              <td><code>{tx['id']}</code></td>
-              <td>{tx['timestamp']}</td>
-              <td><strong>{tx['eventType']}</strong></td>
-              <td>{tx['patientName']}<br><span style="font-size:10.5px; color:var(--text-muted);">MRN: {tx['mrn']}</span></td>
+              <td><code>{html.escape(str(tx['id']))}</code></td>
+              <td>{html.escape(str(tx['timestamp']))}</td>
+              <td><strong>{html.escape(str(tx['eventType']))}</strong></td>
+              <td>{html.escape(str(tx['patientName']))}<br><span style="font-size:10.5px; color:var(--text-muted);">MRN: {html.escape(str(tx['mrn']))}</span></td>
               <td><span class="badge badge-mllp">Port {tx['mllpPort']}</span></td>
               <td>{tx['latencyMs']} ms</td>
               <td>{status_badge}</td>
@@ -30,23 +31,64 @@ def render_audit_page(audit_trail: List[Dict[str, Any]]) -> str:
             <tr id="{raw_id}" style="display:none; background:#1b242f;">
               <td colspan="8">
                 <div style="padding:10px;">
-                  <strong style="color:#64b5f6; font-size:12px;">HL7 v2.5.1 Inbound MLLP ER7 Wire Payload (Source: {tx['sourceSystem']}):</strong>
-                  <pre class="wire-box">{tx['rawEr7'].replace(chr(13), chr(10))}</pre>
+                  <strong style="color:#64b5f6; font-size:12px;">HL7 v2.5.1 Inbound MLLP ER7 Wire Payload (Source: {html.escape(str(tx['sourceSystem']))}):</strong>
+                  <pre class="wire-box">{html.escape(str(tx['rawEr7']).replace(chr(13), chr(10)))}</pre>
                   
                   <strong style="color:#81c784; font-size:12px; margin-top:8px; display:block;">Synchronous HL7 Delivery Acknowledgment (ACK):</strong>
-                  <pre class="wire-box">{tx['rawAck'].replace(chr(13), chr(10))}</pre>
+                  <pre class="wire-box">{html.escape(str(tx['rawAck']).replace(chr(13), chr(10)))}</pre>
 
                   <div style="font-size:11px; color:#aaa; margin-top:6px;">
-                    <strong>Security Verification:</strong> {tx['security']} &bull; <strong>Downstream Persistence:</strong> {tx['storageTarget']}
+                    <strong>Security Verification:</strong> {html.escape(str(tx['security']))} &bull; <strong>Downstream Persistence:</strong> {html.escape(str(tx['storageTarget']))}
                   </div>
                 </div>
               </td>
             </tr>
             """
     else:
-        rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No MLLP wire transmissions recorded yet. Trigger an ADT admission or ORU lab transmission to view live packet traces.</td></tr>"
+        rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No MLLP wire transmissions recorded yet. Place a CPOE Lab Order, admit a patient, or transmit a raw HL7 ER7 frame below.</td></tr>"
+
+    default_raw_hl7 = (
+        f"MSH|^~\\&|QUEST_LIS|REF_LAB|MIRTH_ROUTER|CLINICAL_CORE|20261119130000||ORU^R01^ORU_R01|CTL901122|P|2.5.1\n"
+        f"PID|1||{sample_mrn}^^^HOSPITAL_EMR^MR||Vance^Arthur^^^||19840615|M\n"
+        f"ORC|RE|ORD901122|ORD901122||CM|||20261119130000||||1234567890^Welch^Marcus^MD\n"
+        f"OBR|1|ORD901122|ORD901122|24321-2^Basic Metabolic Panel^LN|STAT||20261119130000\n"
+        f"OBX|1|NM|2823-3^Potassium [Moles/volume] in Serum or Plasma^LN|1|4.2|mmol/L|3.5-5.1|N|||F|||20261119130000\n"
+        f"OBX|2|NM|2160-0^Creatinine [Mass/volume] in Serum or Plasma^LN|1|0.9|mg/dL|0.6-1.2|N|||F|||20261119130000\n"
+        f"OBX|3|NM|2951-2^Sodium [Moles/volume] in Serum or Plasma^LN|1|140|mmol/L|135-145|N|||F|||20261119130000\n"
+        f"OBX|4|NM|2345-7^Glucose [Mass/volume] in Serum or Plasma^LN|1|92|mg/dL|70-99|N|||F|||20261119130000"
+    )
 
     return f"""
+    <div class="card-panel">
+      <div class="card-title-bar">
+        <div>
+          <h3 class="card-title">External HIE / Reference Lab (LIS) Raw MLLP Workbench</h3>
+          <span style="font-size:11.5px; color:var(--text-muted);">Simulate inbound external LIS or ADT HL7 v2.5.1 ER7 feeds directly over MLLP (Ports 6661 / 6662)</span>
+        </div>
+        <button type="button" class="btn btn-secondary" onclick="toggleRaw('lis-raw-workbench')">Toggle Raw HL7 Injector</button>
+      </div>
+      <div id="lis-raw-workbench" style="display:block;">
+        <form method="post" action="/api/hie/raw">
+          <div style="display:grid; grid-template-columns: 280px 1fr; gap:12px; margin-bottom:10px; align-items:end;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Target Mirth MLLP Channel Listener</label>
+              <select name="mllp_port">
+                <option value="6662">Port 6662 — ORU^R01 Lab Listener (FHIR Observation)</option>
+                <option value="6661">Port 6661 — ADT^A01 Admission Listener (FHIR Patient)</option>
+              </select>
+            </div>
+            <div style="display:flex; justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">Transmit Raw ER7 Frame over MLLP</button>
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Editable HL7 v2.5.1 ER7 Wire Payload (<code>\\r</code> segment delimiter applied automatically)</label>
+            <textarea name="raw_er7" rows="8" style="font-family:Consolas, monospace; font-size:11.5px; background:#141b24; color:#e2e8f0; border:1px solid #334155;">{html.escape(default_raw_hl7)}</textarea>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div class="card-panel">
       <div class="card-title-bar">
         <div>
@@ -57,7 +99,7 @@ def render_audit_page(audit_trail: List[Dict[str, Any]]) -> str:
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn btn-secondary" onclick="openModal('modal-admit-patient')">+ Admit (ADT A01)</button>
-          <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Transmit (ORU R01)</button>
+          <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Order Lab Panel (CPOE)</button>
         </div>
       </div>
 
