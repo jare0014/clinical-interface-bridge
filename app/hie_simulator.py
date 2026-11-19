@@ -142,6 +142,139 @@ class HIESimulator:
         self.adt_port = adt_port
         self.oru_port = oru_port
         self.audit_log: List[Dict[str, Any]] = []
+        self.pending_orders: List[Dict[str, Any]] = []
+
+    def create_pending_lab_order(
+        self,
+        patient_id: str,
+        mrn: str,
+        first_name: str = "Arthur",
+        last_name: str = "Vance",
+        test_type: str = "bmp_renal_hyperkalemia",
+        custom_analytes: Optional[Dict[str, str]] = None,
+        order_priority: str = "STAT",
+        ordering_provider: str = "1234567890^Welch^Marcus^MD",
+        icd10_reason: str = "I10^Essential Hypertension",
+        delay_seconds: int = 8,
+    ) -> Dict[str, Any]:
+        """Places a CPOE ORM^O01 order into the Reference Lab LIS queue for delayed or manual ORU^R01 fulfillment."""
+        panel = PANEL_DEFINITIONS.get(test_type, PANEL_DEFINITIONS["bmp_routine"])
+        order_id = f"ORD{random.randint(100000, 999999)}"
+        ctl_id = generate_control_id()
+        ts = format_hl7_timestamp()
+        panel_loinc = panel["panel_loinc"]
+        panel_name = panel["panel_name"]
+        analyte_count = len(panel["analytes"])
+
+        orm_segments = [
+            f"MSH|^~\\&|EHR_CPOE|ST_JUDE_HOSP|CHEM_LAB_LIS|REF_LAB|{ts}||ORM^O01^ORM_O01|{ctl_id}|P|2.5.1",
+            f"PID|1||{mrn}^^^HOSPITAL_EMR^MR||{last_name}^{first_name}^^^",
+            f"ORC|NW|{order_id}|{order_id}||IP|||{ts}||||{ordering_provider}|||||{icd10_reason}",
+            f"OBR|1|{order_id}||{panel_loinc}^{panel_name}^LN|{order_priority}||{ts}|||||||||{ordering_provider}",
+        ]
+        orm_er7 = "\r".join(orm_segments) + "\r"
+
+        short_panel = panel_name.split("[")[0].strip()
+        self.audit_log.insert(
+            0,
+            {
+                "id": f"TX-ORM-{ctl_id}",
+                "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "eventType": f"ORM_O01 ({short_panel})",
+                "mrn": mrn,
+                "patientName": f"{last_name}, {first_name}",
+                "sourceSystem": f"AthenaPractice CPOE ({ordering_provider.split('^')[1] if '^' in ordering_provider else 'Provider'})",
+                "targetRouter": "Reference Lab LIS Order Queue",
+                "storageTarget": f"Pending Fulfillment ({analyte_count} analytes)",
+                "mllpPort": self.oru_port,
+                "success": True,
+                "ackCode": "AA",
+                "ackControlId": ctl_id,
+                "ackDesc": "Order Queued at Reference Lab LIS",
+                "latencyMs": 1.2,
+                "security": "PLAIN_TCP_MLLP (Local Dev Bridge — No TLS)",
+                "rawEr7": orm_er7,
+                "rawAck": f"MSH|^~\\&|CHEM_LAB_LIS|REF_LAB|EHR_CPOE|ST_JUDE_HOSP|{ts}||ORR^O02|{ctl_id}|P|2.5.1\rMSA|AA|{ctl_id}|Order {order_id} queued\r",
+            },
+        )
+
+        auto_fulfill_at = (time.time() + delay_seconds) if delay_seconds > 0 else None
+        order_record = {
+            "order_id": order_id,
+            "patient_id": patient_id,
+            "mrn": mrn,
+            "first_name": first_name,
+            "last_name": last_name,
+            "test_type": test_type,
+            "panel_name": panel_name,
+            "panel_loinc": panel_loinc,
+            "analyte_count": analyte_count,
+            "custom_analytes": dict(custom_analytes or {}),
+            "order_priority": order_priority,
+            "ordering_provider": ordering_provider,
+            "icd10_reason": icd10_reason,
+            "created_at": datetime.datetime.now().strftime("%H:%M:%S"),
+            "delay_seconds": delay_seconds,
+            "auto_fulfill_at": auto_fulfill_at,
+        }
+        self.pending_orders.insert(0, order_record)
+        return order_record
+
+    def fulfill_pending_order(self, order_id: str) -> Optional[Dict[str, Any]]:
+        """Generates LIS ORU^R01 results for a queued CPOE order and transmits over MLLP Port 6662."""
+        idx = next((i for i, o in enumerate(self.pending_orders) if o["order_id"] == order_id), None)
+        if idx is None:
+            return None
+        order = self.pending_orders.pop(idx)
+        return self.transmit_lab_result(
+            mrn=order["mrn"],
+            first_name=order["first_name"],
+            last_name=order["last_name"],
+            test_type=order["test_type"],
+            custom_analytes=order["custom_analytes"] or None,
+            order_priority=order["order_priority"],
+            ordering_provider=order["ordering_provider"],
+            icd10_reason=order["icd10_reason"],
+        )
+
+    def check_and_fulfill_due_orders(
+        self, patient_id: Optional[str] = None, mrn: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Auto-fulfills any due pending orders whose LIS turnaround timer has elapsed."""
+        now = time.time()
+        due_ids: List[str] = []
+        for o in list(self.pending_orders):
+            if patient_id and o.get("patient_id") != patient_id and (not mrn or o.get("mrn") != mrn):
+                continue
+            if mrn and not patient_id and o.get("mrn") != mrn:
+                continue
+            if o.get("auto_fulfill_at") is not None and now >= o["auto_fulfill_at"]:
+                due_ids.append(o["order_id"])
+        fulfilled: List[Dict[str, Any]] = []
+        for oid in due_ids:
+            tx = self.fulfill_pending_order(oid)
+            if tx:
+                fulfilled.append(tx)
+        return fulfilled
+
+    def get_pending_orders(
+        self, patient_id: Optional[str] = None, mrn: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Returns active pending orders for the specified patient with live countdown remaining seconds."""
+        now = time.time()
+        results: List[Dict[str, Any]] = []
+        for o in self.pending_orders:
+            if patient_id and o.get("patient_id") != patient_id and (not mrn or o.get("mrn") != mrn):
+                continue
+            if mrn and not patient_id and o.get("mrn") != mrn:
+                continue
+            copy_o = dict(o)
+            if o.get("auto_fulfill_at") is not None:
+                copy_o["remaining_seconds"] = max(0, int(round(o["auto_fulfill_at"] - now)))
+            else:
+                copy_o["remaining_seconds"] = None
+            results.append(copy_o)
+        return results
 
     def transmit_adt_admission(
         self,

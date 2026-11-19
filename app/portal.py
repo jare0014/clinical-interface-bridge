@@ -10,7 +10,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
@@ -82,16 +82,28 @@ def chart_summary(patient_id: Optional[str] = None, mrn: Optional[str] = None):
         """
         return render_shell("Chart Summary", body, active_nav="chart", patients=[], current_patient=None)
 
+    fulfilled = simulator.check_and_fulfill_due_orders(
+        patient_id=current_patient.get("id"),
+        mrn=current_patient.get("mrn"),
+    )
+    if fulfilled:
+        time.sleep(0.8)
+
     observations = fhir_client.get_observations(
         patient_mrn=current_patient.get("mrn"),
         patient_id=current_patient.get("id"),
+    )
+    pending_orders = simulator.get_pending_orders(
+        patient_id=current_patient.get("id"),
+        mrn=current_patient.get("mrn"),
     )
     audit_trail = simulator.get_audit_trail()
     
     body = render_chart_summary_page(
         patient=current_patient,
         observations=observations,
-        recent_audit=audit_trail
+        recent_audit=audit_trail,
+        pending_orders=pending_orders,
     )
     return render_shell(
         title=f"Chart: {current_patient['name']}",
@@ -119,13 +131,24 @@ def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
         current_patient = patients[0]
 
     if current_patient:
+        fulfilled = simulator.check_and_fulfill_due_orders(
+            patient_id=current_patient.get("id"),
+            mrn=current_patient.get("mrn"),
+        )
+        if fulfilled:
+            time.sleep(0.8)
         observations = fhir_client.get_observations(
             patient_mrn=current_patient.get("mrn"),
             patient_id=current_patient.get("id"),
         )
+        pending_orders = simulator.get_pending_orders(
+            patient_id=current_patient.get("id"),
+            mrn=current_patient.get("mrn"),
+        )
         display_patient = current_patient
     else:
         observations = fhir_client.get_observations(limit=50)
+        pending_orders = []
         display_patient = {
             "id": "",
             "mrn": "UNASSIGNED",
@@ -137,7 +160,11 @@ def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
             "address": "—",
         }
 
-    body = render_flowsheet_page(patient=display_patient, observations=observations)
+    body = render_flowsheet_page(
+        patient=display_patient,
+        observations=observations,
+        pending_orders=pending_orders,
+    )
     
     return render_shell(
         title=f"Flowsheet: {display_patient['name']}",
@@ -149,20 +176,21 @@ def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
     )
 
 
-def _scrub_safe_harbor_phi(text: str, patient_names: Optional[List[str]] = None) -> str:
-    """Scrubs HIPAA Safe Harbor identifiers from referral narrative chunks before UI display."""
-    scrubbed = text
-    for full_name in patient_names or []:
-        parts = [p.strip() for p in re.split(r"[\s,]+", full_name) if len(p.strip()) >= 2]
-        if full_name.strip():
-            scrubbed = re.sub(re.escape(full_name.strip()), "[REDACTED-NAME]", scrubbed, flags=re.IGNORECASE)
-        for part in parts:
-            scrubbed = re.sub(rf"\b{re.escape(part)}\b", "[REDACTED-NAME]", scrubbed, flags=re.IGNORECASE)
-    scrubbed = re.sub(r"(?:\[REDACTED-NAME\]\s*){2,}", "[REDACTED-NAME] ", scrubbed)
-    scrubbed = re.sub(r"\bMRN\d+\b|\bPT-\d+\b", "[REDACTED-MRN]", scrubbed)
-    scrubbed = re.sub(r"\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b", "[REDACTED-PHONE]", scrubbed)
-    scrubbed = re.sub(r"\b(?:19|20)\d{2}-\d{2}-\d{2}\b|\b\d{2}/\d{2}/\d{4}\b", "[REDACTED-DOB]", scrubbed)
-    return scrubbed
+def _bind_ccda_xml_to_patient(xml_text: str, patient: Dict[str, Any]) -> str:
+    """Rewrites synthetic C-CDA header/narrative identifiers to match the active chart patient."""
+    given = (patient.get("given") or "").strip()
+    family = (patient.get("family") or "").strip()
+    mrn = (patient.get("mrn") or "").strip()
+    if not (given and family):
+        return xml_text
+    full_name = f"{given} {family}"
+    updated = xml_text
+    if mrn:
+        updated = updated.replace('extension="PT-98234"', f'extension="{mrn}"').replace('extension="PT-44102"', f'extension="{mrn}"')
+    updated = updated.replace("<given>Eleanor</given>", f"<given>{given}</given>").replace("<given>Jonathan</given>", f"<given>{given}</given>")
+    updated = updated.replace("<family>Vance</family>", f"<family>{family}</family>").replace("<family>Meyers</family>", f"<family>{family}</family>")
+    updated = updated.replace("Patient Eleanor Vance", f"Patient {full_name}")
+    return updated
 
 
 @app.get("/chart/referrals", response_class=HTMLResponse)
@@ -184,7 +212,9 @@ def chart_referrals(
     display_patient = current_patient or {
         "id": "",
         "mrn": "PT-98234",
-        "name": "External HIE Referral Packet",
+        "name": "Sterling, Eleanor",
+        "given": "Eleanor",
+        "family": "Sterling",
         "dob": "1988-04-12",
         "age": "38y",
         "gender": "Female",
@@ -193,6 +223,11 @@ def chart_referrals(
         "lastUpdated": "",
         "rawJson": "{}",
     }
+    observations = (
+        fhir_client.get_observations(patient_mrn=current_patient.get("mrn"), patient_id=current_patient.get("id"))
+        if current_patient
+        else []
+    )
 
     samples_dir = PROJECT_ROOT / "tests" / "samples"
     consult_path = samples_dir / "sample_neuro_consult.xml"
@@ -202,11 +237,13 @@ def chart_referrals(
     docs: List[CCDADocument] = []
     raw_chunks_xml: List[str] = []
     if doc_source in ("combined", "neuro_consult") and consult_path.exists():
-        raw_chunks_xml.append(consult_path.read_text(encoding="utf-8"))
-        docs.append(parser.parse_string(raw_chunks_xml[-1]))
+        xml_str = _bind_ccda_xml_to_patient(consult_path.read_text(encoding="utf-8"), display_patient)
+        raw_chunks_xml.append(xml_str)
+        docs.append(parser.parse_string(xml_str))
     if doc_source in ("combined", "brain_mri") and mri_path.exists():
-        raw_chunks_xml.append(mri_path.read_text(encoding="utf-8"))
-        docs.append(parser.parse_string(raw_chunks_xml[-1]))
+        xml_str = _bind_ccda_xml_to_patient(mri_path.read_text(encoding="utf-8"), display_patient)
+        raw_chunks_xml.append(xml_str)
+        docs.append(parser.parse_string(xml_str))
 
     combined_doc = docs[0] if docs else CCDADocument(document_id="EMPTY", title="No C-CDA Samples")
     if len(docs) > 1:
@@ -246,24 +283,15 @@ def chart_referrals(
         top_k=3,
     )
 
-    known_names = [d.patient_name for d in docs if d.patient_name] + [
-        "Eleanor Vance", "Jonathan Meyers", display_patient.get("name", "")
-    ]
-    redacted_chunks = []
-    for chunk in staging_bundle.semantic_chunks:
-        redacted_chunks.append({
-            **chunk,
-            "scrubbed_text": _scrub_safe_harbor_phi(chunk.get("text", ""), patient_names=known_names),
-        })
-
     raw_xml_preview = "\n\n<!-- === NEXT C-CDA R2.1 DOCUMENT === -->\n\n".join(raw_chunks_xml)
     body = render_referrals_page(
         patient=display_patient,
         provider_npi=provider_npi,
         doc_source=doc_source,
         staging_bundle=staging_bundle,
-        redacted_chunks=redacted_chunks,
+        semantic_chunks=staging_bundle.semantic_chunks,
         raw_xml_preview=raw_xml_preview,
+        observations=observations,
     )
     return render_shell(
         title=f"C-CDA Referrals: {display_patient['name']}",
@@ -346,6 +374,7 @@ def api_transmit_lab(
     patient_id: str = Form(""),
     mrn: str = Form(""),
     test_type: str = Form("bmp_renal_hyperkalemia"),
+    fulfillment_mode: str = Form("delayed_8s"),
     ordering_provider: str = Form("1234567890^Welch^Marcus^MD"),
     order_priority: str = Form("STAT"),
     icd10_reason: str = Form("N17.9 / E87.5^Renal & Electrolyte Monitoring"),
@@ -354,7 +383,7 @@ def api_transmit_lab(
     custom_na_val: str = Form(""),
     custom_glu_val: str = Form(""),
 ):
-    """Places a CPOE lab order and transmits fulfilling ORU R01 observations over MLLP Port 6662."""
+    """Places a CPOE lab order (queued with turnaround delay/manual pull or immediate LIS return)."""
     patient_id = patient_id.strip()
     mrn = mrn.strip()
     if not patient_id and not mrn:
@@ -379,21 +408,55 @@ def api_transmit_lab(
     if custom_glu_val.strip():
         custom_analytes["2345-7"] = custom_glu_val.strip()
 
-    simulator.transmit_lab_result(
-        mrn=mrn,
-        first_name=first_name,
-        last_name=last_name,
-        test_type=test_type,
-        custom_analytes=custom_analytes or None,
-        order_priority=order_priority,
-        ordering_provider=ordering_provider,
-        icd10_reason=icd10_reason,
-    )
-    # Brief yield for Mirth -> HAPI async HTTP commits across panel analytes
-    time.sleep(1.0)
+    if fulfillment_mode in ("delayed_8s", "manual_only"):
+        delay_seconds = 8 if fulfillment_mode == "delayed_8s" else 0
+        simulator.create_pending_lab_order(
+            patient_id=patient_id,
+            mrn=mrn,
+            first_name=first_name,
+            last_name=last_name,
+            test_type=test_type,
+            custom_analytes=custom_analytes or None,
+            order_priority=order_priority,
+            ordering_provider=ordering_provider,
+            icd10_reason=icd10_reason,
+            delay_seconds=delay_seconds,
+        )
+    else:
+        simulator.transmit_lab_result(
+            mrn=mrn,
+            first_name=first_name,
+            last_name=last_name,
+            test_type=test_type,
+            custom_analytes=custom_analytes or None,
+            order_priority=order_priority,
+            ordering_provider=ordering_provider,
+            icd10_reason=icd10_reason,
+        )
+        time.sleep(1.0)
 
     target_url = f"/chart/flowsheet?patient_id={patient_id}" if patient_id else f"/chart/flowsheet?mrn={mrn}"
     return RedirectResponse(url=target_url, status_code=303)
+
+
+@app.post("/api/hie/orders/{order_id}/fulfill")
+def api_fulfill_pending_order(order_id: str, patient_id: str = Form("")):
+    """Manually pulls/triggers Reference Lab ORU^R01 fulfillment over MLLP Port 6662."""
+    tx = simulator.fulfill_pending_order(order_id)
+    if tx:
+        time.sleep(1.0)
+    target_url = f"/chart/flowsheet?patient_id={patient_id}" if patient_id.strip() else "/chart/flowsheet"
+    return RedirectResponse(url=target_url, status_code=303)
+
+
+@app.get("/api/hie/orders/poll")
+def api_poll_pending_orders(patient_id: Optional[str] = None, mrn: Optional[str] = None):
+    """Auto-fulfills any due LIS orders and reports remaining queue count to the browser poller."""
+    fulfilled = simulator.check_and_fulfill_due_orders(patient_id=patient_id, mrn=mrn)
+    if fulfilled:
+        time.sleep(1.0)
+    pending = simulator.get_pending_orders(patient_id=patient_id, mrn=mrn)
+    return {"pendingCount": len(pending), "justFulfilledCount": len(fulfilled)}
 
 
 @app.post("/api/hie/raw")

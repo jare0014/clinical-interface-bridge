@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.portal import app
 from app.fhir_client import FHIRClient
 from app.hie_simulator import HIESimulator
+from app.templates import render_patient_banner
 
 
 class TestAthenaPracticePortal(unittest.TestCase):
@@ -105,18 +106,67 @@ class TestAthenaPracticePortal(unittest.TestCase):
         self.assertEqual(resp.headers.get("location"), "/chart")
         mock_tx.assert_not_called()
 
-    def test_referrals_page_and_zero_phi_scrubbing(self):
+    def test_referrals_page_preserves_authorized_phi_and_on_prem_rag(self):
         resp = self.client.get("/chart/referrals?provider_npi=1234567890&doc_source=combined")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("Dr. Marcus Welch, MD", resp.text)
         self.assertIn("Oligoclonal Bands in CSF", resp.text)
-        self.assertIn("[REDACTED-NAME]", resp.text)
-        rag_section = resp.text.split('id="zero-phi-rag"', 1)[1].split("<!-- === NEXT", 1)[0].split('id="raw-ccda-xml"', 1)[0]
-        self.assertNotIn("Patient Eleanor Vance", rag_section)
+        self.assertIn("ZERO CLOUD EGRESS", resp.text)
+        self.assertNotIn("[REDACTED-NAME]", resp.text)
 
         resp_lin = self.client.get("/chart/referrals?provider_npi=9876543210&doc_source=brain_mri")
         self.assertEqual(resp_lin.status_code, 200)
         self.assertIn("Dr. Sarah Lin, MD", resp_lin.text)
+
+    def test_pending_lab_order_delay_manual_pull_and_linked_observations_banner(self):
+        sim = HIESimulator()
+        sent_frames = []
+
+        def fake_send_mllp(port, payload):
+            sent_frames.append((port, payload))
+            return True, "MSH|^~\\&|MIRTH|CORE|LIS|HOSP|20261119||ACK|C1|P|2.5.1\rMSA|AA|C1|Accepted\r"
+
+        with patch.object(sim, "_send_mllp", side_effect=fake_send_mllp):
+            manual_order = sim.create_pending_lab_order(
+                patient_id="1000",
+                mrn="MRN298678",
+                first_name="Eleanor",
+                last_name="Sterling",
+                test_type="neuro_asm_panel",
+                delay_seconds=0,
+            )
+            self.assertEqual(len(sent_frames), 0)
+            self.assertEqual(len(sim.get_pending_orders(patient_id="1000")), 1)
+
+            # Due order auto-fulfillment test
+            due_order = sim.create_pending_lab_order(
+                patient_id="1002",
+                mrn="MRN105955",
+                first_name="Arthur",
+                last_name="Vance",
+                test_type="bmp_routine",
+                delay_seconds=8,
+            )
+            due_order["auto_fulfill_at"] = 0.0
+            fulfilled = sim.check_and_fulfill_due_orders(patient_id="1002")
+            self.assertEqual(len(fulfilled), 1)
+            self.assertEqual(len(sent_frames), 8)
+            self.assertEqual(len(sim.get_pending_orders(patient_id="1002")), 0)
+
+            # Manual LIS pull test
+            tx = sim.fulfill_pending_order(manual_order["order_id"])
+            self.assertIsNotNone(tx)
+            self.assertTrue(tx["success"])
+            self.assertEqual(len(sent_frames), 13)
+            self.assertEqual(len(sim.get_pending_orders(patient_id="1000")), 0)
+
+        banner = render_patient_banner(
+            {"id": "1000", "name": "Sterling, Eleanor", "mrn": "MRN298678", "rawJson": '{"resourceType": "Patient", "id": "1000"}'},
+            observations=[{"id": "obs-1", "loinc": "2823-3", "testName": "Potassium", "value": "6.9", "units": "mmol/L", "rawJson": '{"resourceType": "Observation", "id": "obs-1", "subject": {"reference": "Patient/1000"}}'}],
+        )
+        self.assertIn("Raw FHIR Resource (2)", banner)
+        self.assertIn("1 linked", banner)
+        self.assertIn("&quot;reference&quot;: &quot;Patient/1000&quot;", banner)
 
     def test_cpoe_multi_analyte_panel_and_raw_hl7_workbench(self):
         sim = HIESimulator()

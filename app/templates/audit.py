@@ -175,7 +175,7 @@ def render_engineering_page(health: Dict[str, Any], patient_count: int, observat
           <div style="font-size:11.5px; line-height:1.6;">
             <div><strong>HL7 Framing:</strong> <code>MLLP v1 (0x0B/0x1C/0x0D)</code></div>
             <div><strong>LOINC Normalization:</strong> <code>2823-3 / 2345-7</code></div>
-            <div><strong>Zero-PHI Vector Store:</strong> <code>Enforced</code></div>
+            <div><strong>On-Prem Vector Store:</strong> <code>Zero Cloud Egress (localhost)</code></div>
             <div><strong>EHR UI Standard:</strong> <code>AthenaPractice Desktop</code></div>
           </div>
           <div style="margin-top:10px;">

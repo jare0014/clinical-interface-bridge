@@ -5,18 +5,96 @@ active problem lists, medication summaries, and historical flowsheet grids.
 """
 
 import html
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.templates.layout import render_patient_banner
+
+
+def render_pending_orders_panel(
+    patient: Dict[str, Any],
+    pending_orders: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Renders pending CPOE diagnostic lab orders awaiting Reference Lab (LIS) ORU^R01 fulfillment."""
+    if not pending_orders:
+        return ""
+    pid = patient.get("id", "")
+    mrn = patient.get("mrn", "")
+    rows = ""
+    for order in pending_orders:
+        rem = order.get("remaining_seconds")
+        if rem is not None:
+            status_badge = (
+                f"<span class='badge badge-warn'>Auto-arriving via MLLP :6662 in "
+                f"<span class='lis-countdown' data-sec='{rem}'>{rem}</span>s</span>"
+            )
+        else:
+            status_badge = "<span class='badge badge-mllp'>Held for Manual LIS Pull</span>"
+        prov_raw = str(order.get("ordering_provider", "")).split("^")
+        prov_label = f"Dr. {prov_raw[2]} {prov_raw[1]}" if len(prov_raw) >= 3 else str(order.get("ordering_provider", ""))
+        rows += f"""
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; background:#fffbeb; border:1px solid #fde68a; border-left:4px solid #d97706; border-radius:4px; padding:10px 12px; margin-bottom:8px;">
+          <div>
+            <div style="font-size:12.5px; font-weight:700; color:#92400e;">
+              &#9203; Order <code>{html.escape(str(order.get('order_id', '')))}</code> &middot; {html.escape(str(order.get('panel_name', '')))} ({html.escape(str(order.get('analyte_count', '')))} analytes)
+            </div>
+            <div style="font-size:11.5px; color:#78350f; margin-top:2px;">
+              Priority: <strong>{html.escape(str(order.get('order_priority', 'STAT')))}</strong> &middot; Ordered by {html.escape(prov_label)} at {html.escape(str(order.get('created_at', '')))} &middot; {status_badge}
+            </div>
+          </div>
+          <form method="post" action="/api/hie/orders/{html.escape(str(order.get('order_id', '')))}/fulfill" style="margin:0;">
+            <input type="hidden" name="patient_id" value="{html.escape(str(pid))}">
+            <button type="submit" class="btn btn-primary" style="white-space:nowrap;">&#9889; Pull / Receive LIS Results Now (ORU^R01)</button>
+          </form>
+        </div>
+        """
+
+    return f"""
+    <div class="card-panel" style="border-color:#fde68a; background:#fffdf5;">
+      <div class="card-title-bar">
+        <div>
+          <h3 class="card-title" style="color:#92400e;">&#9203; Pending CPOE Diagnostic Lab Orders (Reference Lab LIS Queue)</h3>
+          <span style="font-size:11.5px; color:#78350f;">Ordered via <code>ORM^O01</code> &mdash; awaiting Reference Lab analyzer run &amp; inbound <code>ORU^R01</code> over MLLP Port 6662</span>
+        </div>
+        <span class="badge badge-warn">{len(pending_orders)} In Progress</span>
+      </div>
+      {rows}
+    </div>
+    <script>
+      (function() {{
+        const els = document.querySelectorAll('.lis-countdown');
+        if (els.length > 0) {{
+          setInterval(() => {{
+            els.forEach(el => {{
+              const cur = parseInt(el.textContent || '0', 10);
+              if (cur > 0) el.textContent = String(cur - 1);
+            }});
+          }}, 1000);
+        }}
+        const pollTimer = setInterval(async () => {{
+          try {{
+            const resp = await fetch('/api/hie/orders/poll?patient_id={html.escape(str(pid))}&mrn={html.escape(str(mrn))}');
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (data.justFulfilledCount > 0) {{
+              clearInterval(pollTimer);
+              window.location.reload();
+            }}
+          }} catch (e) {{}}
+        }}, 2000);
+      }})();
+    </script>
+    """
 
 
 def render_chart_summary_page(
     patient: Dict[str, Any],
     observations: List[Dict[str, Any]],
-    recent_audit: List[Dict[str, Any]]
+    recent_audit: List[Dict[str, Any]],
+    pending_orders: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Renders the comprehensive clinical chart summary view."""
-    banner = render_patient_banner(patient, active_subtab="summary")
+    banner = render_patient_banner(patient, active_subtab="summary", observations=observations)
+    pending_html = render_pending_orders_panel(patient, pending_orders)
 
     # Critical Alerts section
     critical_obs = [obs for obs in observations if obs.get("isCritical")]
@@ -95,6 +173,7 @@ def render_chart_summary_page(
 
     return f"""
     {banner}
+    {pending_html}
     {alerts_html}
 
     <div style="display:grid; grid-template-columns: 2fr 1fr; gap:14px;">
@@ -166,9 +245,14 @@ def render_chart_summary_page(
     """
 
 
-def render_flowsheet_page(patient: Dict[str, Any], observations: List[Dict[str, Any]]) -> str:
+def render_flowsheet_page(
+    patient: Dict[str, Any],
+    observations: List[Dict[str, Any]],
+    pending_orders: Optional[List[Dict[str, Any]]] = None,
+) -> str:
     """Renders the dedicated clinical laboratory flowsheet table."""
-    banner = render_patient_banner(patient, active_subtab="flowsheet")
+    banner = render_patient_banner(patient, active_subtab="flowsheet", observations=observations)
+    pending_html = render_pending_orders_panel(patient, pending_orders)
 
     rows = ""
     if observations:
@@ -211,6 +295,7 @@ def render_flowsheet_page(patient: Dict[str, Any], observations: List[Dict[str, 
 
     return f"""
     {banner}
+    {pending_html}
 
     <div class="card-panel">
       <div class="card-title-bar">
@@ -247,11 +332,12 @@ def render_referrals_page(
     provider_npi: str,
     doc_source: str,
     staging_bundle: Any,
-    redacted_chunks: List[Dict[str, Any]],
+    semantic_chunks: List[Dict[str, Any]],
     raw_xml_preview: str,
+    observations: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
-    """Renders the C-CDA R2.1 Referral Intake & Zero-PHI Subspecialty Pre-Visit Staging view."""
-    banner = render_patient_banner(patient, active_subtab="referrals")
+    """Renders the C-CDA R2.1 Referral Intake & Authorized Subspecialty Pre-Visit Staging view."""
+    banner = render_patient_banner(patient, active_subtab="referrals", observations=observations)
     pid = patient.get("id", "")
 
     providers = [
@@ -307,20 +393,20 @@ def render_referrals_page(
     else:
         img_items = "<li style='color:var(--text-muted);'>No mandatory specialty imaging modalities flagged for this subspecialty filter.</li>"
 
-    # Zero-PHI Scrubbed Semantic RAG Chunks
+    # Full-Fidelity Authorized Semantic RAG Chunks (Loopback-Only)
     chunk_cards = ""
-    if redacted_chunks:
-        for idx, c in enumerate(redacted_chunks, start=1):
+    if semantic_chunks:
+        for idx, c in enumerate(semantic_chunks, start=1):
             sec_title = html.escape(str(c.get("section_title") or c.get("section_type", "Clinical Section")))
             score = c.get("score", 0.0)
-            scrubbed_text = html.escape(str(c.get("scrubbed_text", c.get("text", ""))))
+            chunk_text = html.escape(str(c.get("text", "")))
             chunk_cards += f"""
             <div style="background:#f8fbfe; border:1px solid #d5e3ef; border-left:4px solid var(--athena-blue); border-radius:4px; padding:10px 12px; margin-bottom:10px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <strong style="color:var(--athena-navy); font-size:12px;">Chunk {idx}: {sec_title}</strong>
                 <span class="badge badge-normal">Score: {score}</span>
               </div>
-              <div style="font-size:12px; line-height:1.5; color:var(--text-primary);">{scrubbed_text}</div>
+              <div style="font-size:12px; line-height:1.5; color:var(--text-primary);">{chunk_text}</div>
             </div>
             """
     else:
@@ -333,9 +419,9 @@ def render_referrals_page(
       <div class="card-title-bar">
         <div>
           <h3 class="card-title">C-CDA R2.1 Referral Intake &amp; Subspecialty Pre-Visit Brief</h3>
-          <span style="font-size:11.5px; color:var(--text-muted);">Deterministic Provider Preference Matrix (<code>config/provider_preferences.yaml</code>) + Local Zero-PHI Semantic Retrieval</span>
+          <span style="font-size:11.5px; color:var(--text-muted);">Deterministic Provider Preference Matrix (<code>config/provider_preferences.yaml</code>) + On-Premises Loopback SQLite Vector Retrieval</span>
         </div>
-        <span class="badge badge-normal">HIPAA SAFE HARBOR: 18 IDENTIFIERS SCRUBBED</span>
+        <span class="badge badge-normal">AUTHORIZED HIE PHI · ZERO CLOUD EGRESS</span>
       </div>
 
       <form method="get" action="/chart/referrals" style="display:grid; grid-template-columns: 1.3fr 1.3fr auto; gap:10px; align-items:end; background:#f5f9fc; border:1px solid #d5e3ef; padding:12px; border-radius:4px; margin-bottom:14px;">
@@ -393,10 +479,10 @@ def render_referrals_page(
         </div>
 
         <div>
-          <div id="zero-phi-rag" class="card-panel" style="margin-bottom:12px;">
+          <div id="authorized-phi-rag" class="card-panel" style="margin-bottom:12px;">
             <div class="card-title-bar">
-              <h4 class="card-title">Zero-PHI Semantic Narrative Retrieval</h4>
-              <span class="badge badge-ack">LOCAL SQLITE VECTOR INDEX</span>
+              <h4 class="card-title">Full-Fidelity Semantic Clinical Narrative Retrieval</h4>
+              <span class="badge badge-ack">ON-PREM SQLITE · ZERO CLOUD EGRESS</span>
             </div>
             {chunk_cards}
           </div>

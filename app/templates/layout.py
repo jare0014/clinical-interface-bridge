@@ -4,6 +4,8 @@ Defines the master desktop window frame, left navigation sidebar,
 command ribbon, modal dialog triggers, and patient demographic banner.
 """
 
+import html
+import json
 from typing import Any, Dict, List, Optional
 from fastapi.responses import HTMLResponse
 
@@ -221,6 +223,14 @@ def render_shell(
                 <option value="neuro_asm_panel">Neurology ASM &amp; Electrolyte Panel (5 Analytes) — LIS Return: Therapeutic Keppra/Depakote</option>
               </select>
             </div>
+            <div class="form-group">
+              <label>LIS Result Fulfillment Mode</label>
+              <select name="fulfillment_mode">
+                <option value="delayed_8s">Queue Order at LIS (Auto-push ORU^R01 after ~8s turnaround or Manual Pull)</option>
+                <option value="manual_only">Hold Order in LIS Queue Until Manual &apos;Pull Results from LIS&apos; Click</option>
+                <option value="immediate">Immediate Synchronous LIS Return</option>
+              </select>
+            </div>
             <div style="background:#f5f9fc; border:1px solid #d5e3ef; border-radius:4px; padding:10px; margin-bottom:4px;">
               <div style="font-size:11px; font-weight:700; color:var(--athena-navy); margin-bottom:6px;">
                 Optional LIS Reference Analyzer Overrides (Leave blank to use panel defaults):
@@ -317,9 +327,48 @@ def render_shell(
     return HTMLResponse(full_html)
 
 
-def render_patient_banner(patient: Dict[str, Any], active_subtab: str = "summary") -> str:
-    """Renders the authentic AthenaPractice demographic banner."""
+def render_patient_banner(
+    patient: Dict[str, Any],
+    active_subtab: str = "summary",
+    observations: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Renders the authentic AthenaPractice demographic banner and linked FHIR R4 inspector."""
     pid = patient.get("id", "")
+    obs_list = observations or []
+    linked_obs_section = ""
+    if obs_list:
+        parsed_obs = []
+        for obs in obs_list:
+            raw = obs.get("rawJson", "")
+            if raw:
+                try:
+                    parsed_obs.append(json.loads(raw))
+                    continue
+                except Exception:
+                    pass
+            parsed_obs.append({
+                "resourceType": "Observation",
+                "id": obs.get("id", ""),
+                "status": str(obs.get("status", "final")).lower(),
+                "code": {"coding": [{"system": "http://loinc.org", "code": obs.get("loinc", ""), "display": obs.get("testName", "")}]},
+                "subject": {"reference": f"Patient/{pid}"},
+                "valueQuantity": {"value": obs.get("value", ""), "unit": obs.get("units", "")},
+            })
+        obs_json_text = html.escape(json.dumps(parsed_obs, indent=2))
+        linked_obs_section = f"""
+      <div style="margin-top:10px;">
+        <div style="font-size:11.5px; font-weight:700; color:var(--athena-navy); margin-bottom:4px;">
+          2. Linked FHIR R4 <code>Observation</code> Resources (<code>GET /fhir/Observation?subject=Patient/{html.escape(str(pid))}</code> &middot; {len(obs_list)} linked)
+        </div>
+        <pre class="wire-box" style="max-height:300px;">{obs_json_text}</pre>
+      </div>"""
+    else:
+        linked_obs_section = f"""
+      <div style="margin-top:10px; font-size:11.5px; color:var(--text-muted);">
+        <strong>2. Linked FHIR R4 <code>Observation</code> Resources:</strong> No observations currently linked to <code>Patient/{html.escape(str(pid))}</code>.
+      </div>"""
+
+    raw_btn_label = f"Raw FHIR Resource ({1 + len(obs_list)})"
     return f"""
     <section id="section-registration" class="patient-banner">
       <div class="banner-top">
@@ -366,10 +415,14 @@ def render_patient_banner(patient: Dict[str, Any], active_subtab: str = "summary
       <a class="{'active' if active_subtab == 'summary' else ''}" href="/chart?patient_id={pid}">Chart Summary</a>
       <a class="{'active' if active_subtab == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={pid}">Flowsheet / Labs</a>
       <a class="{'active' if active_subtab == 'referrals' else ''}" href="/chart/referrals?patient_id={pid}">C-CDA Referrals &amp; Pre-Visit Brief</a>
-      <a class="{'active' if active_subtab == 'raw' else ''}" href="javascript:void(0)" onclick="toggleRaw('raw-patient-json')">Raw FHIR Resource</a>
+      <a class="{'active' if active_subtab == 'raw' else ''}" href="javascript:void(0)" onclick="toggleRaw('raw-patient-json')">{raw_btn_label}</a>
     </nav>
 
-    <div id="raw-patient-json" style="display:none; margin-bottom:14px;">
-      <pre class="wire-box">{patient.get('rawJson', '')}</pre>
+    <div id="raw-patient-json" style="display:none; margin-bottom:14px;" class="card-panel">
+      <div style="font-size:11.5px; font-weight:700; color:var(--athena-navy); margin-bottom:4px;">
+        1. FHIR R4 <code>Patient</code> Resource (<code>Patient/{html.escape(str(pid))}</code>)
+      </div>
+      <pre class="wire-box" style="max-height:240px;">{html.escape(str(patient.get('rawJson', '')))}</pre>
+      {linked_obs_section}
     </div>
     """
