@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <realmCode code="US"/>
+  <typeId root="2.16.840.1.113883.1.3" extension="POCD_HD000040"/>
+  <templateId root="2.16.840.1.113883.10.20.22.1.1"/>
+  <id root="2.16.840.1.113883.19.5" extension="DOC-RAD-20261029-AV2"/>
+  <code code="18748-4" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Diagnostic Imaging Report"/>
+  <title>Diagnostic Radiology Report: 3T Epilepsy-Protocol Brain MRI</title>
+  <effectiveTime value="20261029164500"/>
+  <confidentialityCode code="N" codeSystem="2.16.840.1.113883.5.25"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5" extension="MRN105955"/>
+      <patient>
+        <name>
+          <given>Arthur</given>
+          <family>Vance</family>
+        </name>
+        <administrativeGenderCode code="M" displayName="Male"/>
+        <birthTime value="19860822"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <component>
+    <structuredBody>
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.10.1"/>
+          <code code="18748-4" codeSystem="2.16.840.1.113883.6.1" displayName="Diagnostic Imaging Report"/>
+          <title>Radiology Report: MRI Brain Epilepsy Protocol (3T Coronal T2 / FLAIR)</title>
+          <text>
+            <paragraph>EXAMINATION: High-resolution 3-Tesla HARNESS MRI Brain Epilepsy Protocol (3T Coronal T2 / FLAIR) performed without intravenous gadolinium contrast for Patient Arthur Vance (gadolinium withheld per CKD Stage 3b / Creatinine 1.92 mg/dL nephrology protocol).</paragraph>
+            <paragraph>FINDINGS: Thin-slice 2mm oblique coronal T2-weighted and 3D FLAIR sequences acquired perpendicular to the long axis of the hippocampus demonstrate marked left hippocampal atrophy (~35% volume loss) with hyperintense T2/FLAIR signal across left CA1 and subiculum and loss of internal hippocampal digitations, diagnostic of left mesial temporal sclerosis (MTS). Right hippocampus, bilateral amygdalae, and neocortical gray-white junction are normal without focal cortical dysplasia, cavernoma, aneurysm, or mass effect.</paragraph>
+            <paragraph>IMPRESSION: Left mesial temporal sclerosis (hippocampal sclerosis) concordant with left temporal ictal onset on Long-Term Video EEG Monitoring.</paragraph>
+          </text>
+        </section>
+      </component>
+    </structuredBody>
+  </component>
+</ClinicalDocument>

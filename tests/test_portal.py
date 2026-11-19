@@ -107,16 +107,82 @@ class TestAthenaPracticePortal(unittest.TestCase):
         mock_tx.assert_not_called()
 
     def test_referrals_page_preserves_authorized_phi_and_on_prem_rag(self):
-        resp = self.client.get("/chart/referrals?provider_npi=1234567890&doc_source=combined")
+        resp = self.client.get("/chart/referrals?patient_id=1000&provider_npi=1234567890&doc_source=combined")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("Dr. Marcus Welch, MD", resp.text)
         self.assertIn("Oligoclonal Bands in CSF", resp.text)
         self.assertIn("ZERO CLOUD EGRESS", resp.text)
         self.assertNotIn("[REDACTED-NAME]", resp.text)
 
-        resp_lin = self.client.get("/chart/referrals?provider_npi=9876543210&doc_source=brain_mri")
+        resp_lin = self.client.get("/chart/referrals?patient_id=1000&provider_npi=9876543210&doc_source=brain_mri")
         self.assertEqual(resp_lin.status_code, 200)
         self.assertIn("Dr. Sarah Lin, MD", resp_lin.text)
+
+    def test_per_patient_ccda_packages_and_consult_vs_mri_separation(self):
+        mock_patients = [
+            {
+                "id": "1000",
+                "mrn": "MRN298678",
+                "name": "Sterling, Eleanor",
+                "given": "Eleanor",
+                "family": "Sterling",
+                "dob": "1984-06-15",
+                "age": "42y",
+                "gender": "Female",
+                "phone": "555-019-8822",
+                "address": "1042 Medical Parkway, Springfield, IL 62704",
+                "lastUpdated": "",
+                "rawJson": "{}",
+            },
+            {
+                "id": "1002",
+                "mrn": "MRN105955",
+                "name": "Vance, Arthur",
+                "given": "Arthur",
+                "family": "Vance",
+                "dob": "1986-08-22",
+                "age": "40y",
+                "gender": "Male",
+                "phone": "555-014-3310",
+                "address": "880 Oakridge Ave, Springfield, IL 62704",
+                "lastUpdated": "",
+                "rawJson": "{}",
+            },
+        ]
+
+        with patch("app.portal.fhir_client.get_patients", return_value=mock_patients), patch(
+            "app.portal.fhir_client.get_observations", return_value=[]
+        ):
+            sterling_consult = self.client.get("/chart/referrals?patient_id=1000&doc_source=neuro_consult")
+            self.assertEqual(sterling_consult.status_code, 200)
+            self.assertIn("Oligoclonal Bands in CSF", sterling_consult.text)
+            self.assertIn("Ocrevus", sterling_consult.text)
+            self.assertNotIn("3D Time-of-Flight MRA", sterling_consult.text)
+
+            sterling_mri = self.client.get("/chart/referrals?patient_id=1000&doc_source=brain_mri")
+            self.assertEqual(sterling_mri.status_code, 200)
+            self.assertIn("Dawson", sterling_mri.text)
+            self.assertIn("3D Time-of-Flight MRA", sterling_mri.text)
+            self.assertNotIn("Oligoclonal Bands in CSF", sterling_mri.text)
+
+            vance_combined = self.client.get("/chart/referrals?patient_id=1002&doc_source=combined")
+            self.assertEqual(vance_combined.status_code, 200)
+            self.assertIn("Dr. David Evans, MD", vance_combined.text)
+            self.assertIn("Levetiracetam (Keppra) Level", vance_combined.text)
+            self.assertIn("46.8", vance_combined.text)
+            self.assertIn("Long-Term Video EEG Monitoring (LTM)", vance_combined.text)
+            self.assertIn("mesial temporal sclerosis", vance_combined.text)
+            self.assertNotIn("Oligoclonal Bands in CSF", vance_combined.text)
+
+            vance_consult = self.client.get("/chart/referrals?patient_id=1002&doc_source=neuro_consult")
+            self.assertEqual(vance_consult.status_code, 200)
+            self.assertIn("Levetiracetam (Keppra) Level", vance_consult.text)
+            self.assertNotIn("mesial temporal sclerosis", vance_consult.text)
+
+            vance_mri = self.client.get("/chart/referrals?patient_id=1002&doc_source=brain_mri")
+            self.assertEqual(vance_mri.status_code, 200)
+            self.assertIn("mesial temporal sclerosis", vance_mri.text)
+            self.assertNotIn("Levetiracetam (Keppra) Level", vance_mri.text)
 
     def test_pending_lab_order_delay_manual_pull_and_linked_observations_banner(self):
         sim = HIESimulator()

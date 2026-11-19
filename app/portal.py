@@ -186,18 +186,57 @@ def _bind_ccda_xml_to_patient(xml_text: str, patient: Dict[str, Any]) -> str:
     full_name = f"{given} {family}"
     updated = xml_text
     if mrn:
-        updated = updated.replace('extension="PT-98234"', f'extension="{mrn}"').replace('extension="PT-44102"', f'extension="{mrn}"')
-    updated = updated.replace("<given>Eleanor</given>", f"<given>{given}</given>").replace("<given>Jonathan</given>", f"<given>{given}</given>")
-    updated = updated.replace("<family>Vance</family>", f"<family>{family}</family>").replace("<family>Meyers</family>", f"<family>{family}</family>")
-    updated = updated.replace("Patient Eleanor Vance", f"Patient {full_name}")
+        updated = re.sub(
+            r'extension="(?:PT-98234|PT-44102|MRN298678|MRN105955)"',
+            f'extension="{mrn}"',
+            updated,
+        )
+    updated = re.sub(r"<given>(?:Eleanor|Jonathan|Arthur)</given>", f"<given>{given}</given>", updated)
+    updated = re.sub(r"<family>(?:Vance|Meyers|Sterling)</family>", f"<family>{family}</family>", updated)
+    updated = re.sub(
+        r"Patient (?:Eleanor Vance|Eleanor Sterling|Arthur Vance)",
+        f"Patient {full_name}",
+        updated,
+    )
     return updated
+
+
+def _resolve_patient_ccda_paths(patient: Dict[str, Any], samples_dir: Path) -> Dict[str, Any]:
+    """Selects patient-specific C-CDA consultation and neuroimaging fixtures."""
+    pid = str(patient.get("id") or "").strip()
+    mrn = str(patient.get("mrn") or "").strip().upper()
+    family = str(patient.get("family") or "").strip().lower()
+    gender = str(patient.get("gender") or "").strip().lower()
+
+    if pid == "1002" or mrn == "MRN105955" or family == "vance" or gender.startswith("m"):
+        return {
+            "consult_path": samples_dir / "sample_epilepsy_consult_vance.xml",
+            "mri_path": samples_dir / "sample_epilepsy_mri_vance.xml",
+            "default_provider_npi": "1122334455",
+            "doc_labels": {
+                "combined": "Combined CareEverywhere Package (Epilepsy Consult + 3T Epilepsy Brain MRI)",
+                "neuro_consult": "C-CDA Consult Note Only (sample_epilepsy_consult_vance.xml)",
+                "brain_mri": "C-CDA Radiology Report Only (sample_epilepsy_mri_vance.xml)",
+            },
+        }
+
+    return {
+        "consult_path": samples_dir / "sample_ms_consult_sterling.xml",
+        "mri_path": samples_dir / "sample_ms_mri_sterling.xml",
+        "default_provider_npi": "1234567890",
+        "doc_labels": {
+            "combined": "Combined CareEverywhere Package (MS Consult Note + Brain/C-Spine MRI & MRA)",
+            "neuro_consult": "C-CDA Consult Note Only (sample_ms_consult_sterling.xml)",
+            "brain_mri": "C-CDA Radiology Report Only (sample_ms_mri_sterling.xml)",
+        },
+    }
 
 
 @app.get("/chart/referrals", response_class=HTMLResponse)
 def chart_referrals(
     patient_id: Optional[str] = None,
     mrn: Optional[str] = None,
-    provider_npi: str = "1234567890",
+    provider_npi: Optional[str] = None,
     doc_source: str = "combined",
 ):
     patients = fhir_client.get_patients(limit=50)
@@ -230,8 +269,11 @@ def chart_referrals(
     )
 
     samples_dir = PROJECT_ROOT / "tests" / "samples"
-    consult_path = samples_dir / "sample_neuro_consult.xml"
-    mri_path = samples_dir / "sample_brain_mri.xml"
+    pkg = _resolve_patient_ccda_paths(display_patient, samples_dir)
+    if not provider_npi:
+        provider_npi = pkg["default_provider_npi"]
+    consult_path = pkg["consult_path"]
+    mri_path = pkg["mri_path"]
     parser = CCDAParser()
 
     docs: List[CCDADocument] = []
@@ -269,7 +311,7 @@ def chart_referrals(
 
     query_map = {
         "1234567890": "relapsing-remitting multiple sclerosis oligoclonal bands CSF MRI contrast DMT ocrelizumab",
-        "1122334455": "epilepsy seizure EEG anticonvulsant topiramate levetiracetam MRI",
+        "1122334455": "epilepsy seizure EEG LTM levetiracetam lamotrigine mesial temporal sclerosis MRI",
         "9876543210": "migraine aneurysm MRA Aimovig topiramate sumatriptan propranolol",
     }
     referral_reason = query_map.get(provider_npi, "neurology consultation MRI CSF medications")
@@ -292,6 +334,7 @@ def chart_referrals(
         semantic_chunks=staging_bundle.semantic_chunks,
         raw_xml_preview=raw_xml_preview,
         observations=observations,
+        doc_labels=pkg["doc_labels"],
     )
     return render_shell(
         title=f"C-CDA Referrals: {display_patient['name']}",

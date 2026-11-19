@@ -335,6 +335,7 @@ def render_referrals_page(
     semantic_chunks: List[Dict[str, Any]],
     raw_xml_preview: str,
     observations: Optional[List[Dict[str, Any]]] = None,
+    doc_labels: Optional[Dict[str, str]] = None,
 ) -> str:
     """Renders the C-CDA R2.1 Referral Intake & Authorized Subspecialty Pre-Visit Staging view."""
     banner = render_patient_banner(patient, active_subtab="referrals", observations=observations)
@@ -346,17 +347,22 @@ def render_referrals_page(
         ("9876543210", "Dr. Sarah Lin, MD — Headache Medicine & Facial Pain"),
     ]
     provider_opts = "".join(
-        f'<option value="{npi}" {"selected" if npi == provider_npi else ""}>{label}</option>'
+        f'<option value="{npi}" {"selected" if npi == provider_npi else ""}>{html.escape(label)}</option>'
         for npi, label in providers
     )
 
+    labels = doc_labels or {
+        "combined": "Combined CareEverywhere Package (Neurology Consult + Brain MRA)",
+        "neuro_consult": "C-CDA Consult Note (sample_neuro_consult.xml)",
+        "brain_mri": "C-CDA Radiology Report (sample_brain_mri.xml)",
+    }
     docs = [
-        ("combined", "Combined CareEverywhere Package (Neurology Consult + Brain MRA)"),
-        ("neuro_consult", "C-CDA Consult Note (sample_neuro_consult.xml)"),
-        ("brain_mri", "C-CDA Radiology Report (sample_brain_mri.xml)"),
+        ("combined", labels.get("combined", "Combined CareEverywhere Package")),
+        ("neuro_consult", labels.get("neuro_consult", "C-CDA Consult Note Only")),
+        ("brain_mri", labels.get("brain_mri", "C-CDA Radiology Report Only")),
     ]
     doc_opts = "".join(
-        f'<option value="{key}" {"selected" if key == doc_source else ""}>{label}</option>'
+        f'<option value="{key}" {"selected" if key == doc_source else ""}>{html.escape(label)}</option>'
         for key, label in docs
     )
 

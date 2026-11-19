@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <realmCode code="US"/>
+  <typeId root="2.16.840.1.113883.1.3" extension="POCD_HD000040"/>
+  <templateId root="2.16.840.1.113883.10.20.22.1.1"/>
+  <id root="2.16.840.1.113883.19.5" extension="DOC-NEURO-20261102-AV1"/>
+  <code code="34133-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Summarization of Episode Note"/>
+  <title>Comprehensive Epilepsy &amp; Seizure Disorder Consultation Note</title>
+  <effectiveTime value="20261102101500"/>
+  <confidentialityCode code="N" codeSystem="2.16.840.1.113883.5.25"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5" extension="MRN105955"/>
+      <patient>
+        <name>
+          <given>Arthur</given>
+          <family>Vance</family>
+        </name>
+        <administrativeGenderCode code="M" displayName="Male"/>
+        <birthTime value="19860822"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <author>
+    <assignedAuthor>
+      <id root="2.16.840.1.113883.4.6" extension="1122334455"/>
+      <assignedPerson>
+        <name>
+          <given>David</given>
+          <family>Evans</family>
+        </name>
+      </assignedPerson>
+    </assignedAuthor>
+  </author>
+  <component>
+    <structuredBody>
+      <!-- Consultation Note Narrative -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.6.1"/>
+          <code code="11488-4" codeSystem="2.16.840.1.113883.6.1" displayName="Consultation Note"/>
+          <title>Epilepsy Consultation Note (Comprehensive Epilepsy Center)</title>
+          <text>
+            <paragraph>Patient Arthur Vance is a 39-year-old male referred for drug-resistant focal impaired-awareness seizures characterized by an epigastric rising aura, right-hand oral-alimentary automatisms, and post-ictal expressive aphasia. Most recently documented breakthrough seizure occurred on 2026-10-28 (duration 90 seconds).</paragraph>
+            <paragraph>Renal-ASM Correlation: Course is complicated by Stage 3b chronic kidney disease (Creatinine 1.92 mg/dL, eGFR 41 mL/min/1.73m2) and hyperkalemia (Potassium 5.6 mmol/L on BMP flowsheet), which impaired renal clearance of Levetiracetam (Keppra trough 46.8 ug/mL on 1500 mg BID, producing somnolence and irritability). Levetiracetam was renally dose-adjusted to 750 mg PO BID and hepatic-cleared Lamotrigine (Lamictal) cross-titrated to 150 mg PO BID. Prior Long-Term Video EEG Monitoring (LTM) localized ictal onset to the left anterior-mesial temporal region.</paragraph>
+          </text>
+        </section>
+      </component>
+
+      <!-- Problem List -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.5.1"/>
+          <code code="11450-4" codeSystem="2.16.840.1.113883.6.1" displayName="Problem List"/>
+          <title>Active Problem List</title>
+          <text>
+            <list>
+              <item>G40.219 - Localization-related (focal) symptomatic epilepsy with complex partial seizures, intractable, without status epilepticus</item>
+              <item>N18.32 - Chronic kidney disease, stage 3b (requiring renal ASM dose adjustment)</item>
+              <item>E87.5 - Hyperkalemia (K+ 5.6 mmol/L)</item>
+            </list>
+          </text>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="G40.219" codeSystem="2.16.840.1.113883.6.90" displayName="Focal intractable epilepsy"/>
+              <statusCode code="completed"/>
+            </observation>
+          </entry>
+        </section>
+      </component>
+
+      <!-- Diagnostic Neurophysiology & EEG Procedures -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.7.1"/>
+          <code code="47519-4" codeSystem="2.16.840.1.113883.6.1" displayName="History of Procedures"/>
+          <title>Diagnostic Neurophysiology &amp; EEG Procedures</title>
+          <text>
+            <paragraph>Routine EEG (2026-08-18): 30-minute awake/drowsy scalp recording showing frequent interictal left anterior temporal sharp-and-slow wave epileptiform discharges at F7/T3 and focal left temporal delta slowing.</paragraph>
+            <paragraph>Long-Term Video EEG Monitoring (LTM) (2026-10-12): 72-hour inpatient EMU telemetry captured 3 habitual electroclinical focal impaired-awareness seizures arising from left anterior-mesial temporal electrodes (F7/T3) with 5-Hz rhythmic ictal theta evolution spreading to left frontotemporal leads.</paragraph>
+          </text>
+        </section>
+      </component>
+
+      <!-- Medications -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.1.1"/>
+          <code code="10160-0" codeSystem="2.16.840.1.113883.6.1" displayName="History of Medication Use"/>
+          <title>Anti-Seizure Medications (ASMs)</title>
+          <text>
+            <table>
+              <tr><th>Medication</th><th>Status</th><th>Rationale / Notes</th></tr>
+              <tr><td>Keppra (levetiracetam) 750 mg PO BID</td><td>Active</td><td>Renally dose-reduced from 1500 mg BID due to CKD Stage 3b and supratherapeutic trough 46.8 ug/mL</td></tr>
+              <tr><td>Lamotrigine (Lamictal) 150 mg PO BID</td><td>Active</td><td>Primary hepatic-cleared maintenance ASM therapy</td></tr>
+              <tr><td>Carbamazepine (Tegretol-XR) 400 mg PO BID</td><td>Discontinued</td><td>Stopped due to drug-induced hyponatremia and morbilliform rash</td></tr>
+            </table>
+          </text>
+          <entry>
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <statusCode code="active"/>
+              <consumable>
+                <manufacturedProduct>
+                  <manufacturedMaterial>
+                    <code code="311354" codeSystem="2.16.840.1.113883.6.88" displayName="Keppra (levetiracetam) 750 MG Oral Tablet"/>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+          <entry>
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <statusCode code="active"/>
+              <consumable>
+                <manufacturedProduct>
+                  <manufacturedMaterial>
+                    <code code="199904" codeSystem="2.16.840.1.113883.6.88" displayName="Lamictal (lamotrigine) 150 MG Oral Tablet"/>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+          <entry>
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <statusCode code="completed"/>
+              <consumable>
+                <manufacturedProduct>
+                  <manufacturedMaterial>
+                    <code code="860220" codeSystem="2.16.840.1.113883.6.88" displayName="Carbamazepine (Tegretol-XR) 400 MG Extended Release Oral Tablet"/>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+        </section>
+      </component>
+
+      <!-- Results / Discrete Labs (ASM Serum LOINCs) -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.3.1"/>
+          <code code="30954-2" codeSystem="2.16.840.1.113883.6.1" displayName="Relevant Diagnostic Tests and Laboratory Results"/>
+          <title>Anti-Seizure Medication Serum Levels</title>
+          <text>
+            <table>
+              <tr><th>Test</th><th>LOINC</th><th>Value</th><th>Reference</th></tr>
+              <tr><td>Levetiracetam (Keppra) Level</td><td>14830-4</td><td>46.8 ug/mL (Supratherapeutic - pre-renal adjustment)</td><td>12.0 - 46.0 ug/mL</td></tr>
+              <tr><td>Lamotrigine (Lamictal) Level</td><td>3742-4</td><td>8.4 ug/mL (Therapeutic)</td><td>3.0 - 14.0 ug/mL</td></tr>
+              <tr><td>Carbamazepine Level</td><td>3432-2</td><td>&lt; 0.5 ug/mL (Discontinued)</td><td>4.0 - 12.0 ug/mL</td></tr>
+            </table>
+          </text>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="14830-4" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Levetiracetam (Keppra) Level"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20261102"/>
+              <value value="46.8 (Supratherapeutic - pre-renal adjustment)" unit="ug/mL"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="3742-4" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Lamotrigine (Lamictal) Level"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20261102"/>
+              <value value="8.4 (Therapeutic)" unit="ug/mL"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <code code="3432-2" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Carbamazepine Level"/>
+              <statusCode code="completed"/>
+              <effectiveTime value="20260910"/>
+              <value value="&lt; 0.5 (Discontinued)" unit="ug/mL"/>
+            </observation>
+          </entry>
+        </section>
+      </component>
+    </structuredBody>
+  </component>
+</ClinicalDocument>
