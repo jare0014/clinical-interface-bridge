@@ -38,12 +38,16 @@ from app.clinical_seed_data import (
 )
 from app.fhir_client import FHIRClient
 from app.hie_simulator import simulator
+from app.roi_service import roi_service
+from app.scheduling_workflow import scheduling_service, two_business_days_after
 from app.templates import (
     render_shell,
     render_chart_summary_page,
     render_encounters_page,
     render_flowsheet_page,
     render_referrals_page,
+    render_scheduling_page,
+    render_roi_page,
     render_audit_page,
     render_engineering_page,
 )
@@ -830,6 +834,154 @@ def api_transmit_raw_hl7(
         simulator.transmit_raw_hl7(port=mllp_port, raw_er7=raw_er7, event_label="EXTERNAL_LIS_RAW")
         time.sleep(0.8)
     return RedirectResponse(url="/hie/audit", status_code=303)
+
+
+@app.get("/scheduling", response_class=HTMLResponse)
+def clinic_scheduling(
+    appointment_date: Optional[str] = None,
+    provider_npi: str = "ALL",
+    flash: Optional[str] = None,
+):
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients)
+    target_sweep_date = two_business_days_after(scheduling_service.today).isoformat()
+    selected_date = appointment_date or target_sweep_date
+    all_appointments = scheduling_service.list_appointments()
+    drafts = scheduling_service.list_drafts()
+
+    body = render_scheduling_page(
+        appointments=all_appointments,
+        drafts=drafts,
+        selected_date=selected_date,
+        selected_provider_npi=provider_npi,
+        target_sweep_date=target_sweep_date,
+        flash_msg=flash,
+    )
+    return render_shell(
+        title="Clinic Scheduling & Pre-Visit QIE Sweeper",
+        body_content=body,
+        active_nav="scheduling",
+        patients=patients,
+        current_patient=current_patient,
+        docs_for_edit_count=len(drafts),
+    )
+
+
+@app.post("/api/scheduling/run-previsit-prep")
+def api_run_previsit_prep(
+    target_date: str = Form(""),
+    selected_date: str = Form(""),
+    provider_npi: str = Form("ALL"),
+):
+    """Runs the 2-business-day QIE C-CDA pre-visit sweeper across scheduled new consults."""
+    summary = scheduling_service.run_two_day_previsit_sweep(
+        target_date=target_date.strip() or None,
+        samples_dir=PROJECT_ROOT / "tests" / "samples",
+    )
+    _log_hie_portal_event(
+        event_type="QIE_PREVISIT_SWEEP",
+        patient={"name": "Multi-Clinic Batch (2-Day Ahead)", "mrn": f"TARGET:{summary['target_date']}"},
+        summary_wire=(
+            f"QIE 2-Business-Day Pre-Visit Sweep for {summary['target_date']}: "
+            f"eligible={summary['eligible']}, created={summary['created']}, "
+            f"skipped_existing={summary['skipped_existing']}, "
+            f"facilities={', '.join(summary['facilities_walked']) or 'None'}"
+        ),
+        ack_msg=f"STAGED_{summary['created']}_OUTSIDE_RECORDS_PREVISIT_DRAFTS",
+        storage_target="MEDICAL_RECORDS_REVIEW_QUEUE",
+    )
+    flash = urllib.parse.quote_plus(
+        f"Swept {summary['target_date']}: {summary['eligible']} eligible new consult(s), "
+        f"{summary['created']} new 'Outside records - pre-visit' draft(s) staged, "
+        f"{summary['skipped_existing']} existing skipped."
+    )
+    sel_q = urllib.parse.quote_plus(selected_date or summary["target_date"])
+    prov_q = urllib.parse.quote_plus(provider_npi or "ALL")
+    return RedirectResponse(
+        url=f"/scheduling?appointment_date={sel_q}&provider_npi={prov_q}&flash={flash}",
+        status_code=303,
+    )
+
+
+@app.get("/roi", response_class=HTMLResponse)
+def him_roi_portal(
+    status: str = "ALL",
+    flash: Optional[str] = None,
+):
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients)
+    data = roi_service.get_dashboard_data(status_filter=status)
+
+    body = render_roi_page(
+        requests_rows=data["requests"],
+        audit_rows=data["audit_rows"],
+        patients=list(SEED_PATIENTS.values()),
+        profile_warnings=data["profile_warnings"],
+        total_count=data["total_count"],
+        urgent_count=data["urgent_count"],
+        waived_count=data["waived_count"],
+        status_filter=status,
+        flash_msg=flash,
+    )
+    return render_shell(
+        title="HIM ROI & Subpoena Portal",
+        body_content=body,
+        active_nav="roi",
+        patients=patients,
+        current_patient=current_patient,
+        docs_for_edit_count=data["urgent_count"],
+    )
+
+
+@app.post("/api/roi/requests")
+def api_create_roi_request(
+    patient_mrn: str = Form(...),
+    requestor_name: str = Form(...),
+    requestor_type: str = Form("attorney"),
+    purpose_of_disclosure: str = Form("Medical Record Release"),
+    delivery_method: str = Form("Electronic / Portal"),
+    page_count: int = Form(40),
+    workplace_profile: str = Form("STATUTORY"),
+    is_expedited: str = Form(""),
+    is_public_assistance_appeal: str = Form(""),
+    is_certified: str = Form(""),
+    no_records_found: str = Form(""),
+    clamp_to_statutory_ceiling: str = Form(""),
+):
+    """Logs a new MN Statute § 144.292 ROI/subpoena request and calculates allowable fees."""
+    res = roi_service.create_and_price_request(
+        patient_mrn=patient_mrn,
+        requestor_name=requestor_name,
+        requestor_type=requestor_type,
+        purpose_of_disclosure=purpose_of_disclosure,
+        records_scope=purpose_of_disclosure,
+        delivery_method=delivery_method,
+        page_count=page_count,
+        workplace_profile=workplace_profile,
+        is_expedited=is_expedited == "1",
+        is_public_assistance_appeal=is_public_assistance_appeal == "1",
+        is_certified=is_certified == "1",
+        no_records_found=no_records_found == "1",
+        clamp_to_statutory_ceiling=clamp_to_statutory_ceiling == "1",
+    )
+    fee_res = res["fee_result"]
+    fee_note = "$0.00 (Waived)" if fee_res.is_waived else f"${fee_res.total_fee:.2f}"
+    flash = urllib.parse.quote_plus(
+        f"Created ROI request {res['request_id']} ({workplace_profile}): Calculated fee {fee_note}."
+    )
+    return RedirectResponse(url=f"/roi?flash={flash}", status_code=303)
+
+
+@app.post("/api/roi/requests/{request_id}/advance")
+def api_advance_roi_request(
+    request_id: str,
+    status_filter: str = Form("ALL"),
+):
+    """Advances an ROI request across Received -> Auth Verified -> Pulled -> Invoiced -> Dispatched."""
+    new_status = roi_service.advance_status(request_id)
+    flash = urllib.parse.quote_plus(f"Request {request_id} transitioned to '{new_status}'.")
+    st_q = urllib.parse.quote_plus(status_filter or "ALL")
+    return RedirectResponse(url=f"/roi?status={st_q}&flash={flash}", status_code=303)
 
 
 @app.get("/api/health")

@@ -1,0 +1,11 @@
+{
+  "NORAN": {
+    "name": "Noran Neurology Clinic Policy",
+    "description": "Noran clinical operations fee schedule overriding statutory per-page ceilings.",
+    "patient_free": true,
+    "third_party_flat_fee": 20.00,
+    "certification_fee": 20.00,
+    "no_records_fee": 10.00,
+    "charge_postage": false
+  }
+}

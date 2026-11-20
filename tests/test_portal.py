@@ -433,6 +433,113 @@ class TestAthenaPracticePortal(unittest.TestCase):
         finally:
             reset_reconciliation_state()
 
+    def test_scheduling_grid_and_two_day_qie_previsit_sweeper(self):
+        """Verifies 2-business-day scheduling grid, follow-up/cancel exclusion, and idempotent QIE pre-visit drafts."""
+        from app.scheduling_workflow import scheduling_service, two_business_days_after
+
+        scheduling_service.reset()
+        try:
+            target_date = two_business_days_after(scheduling_service.today).isoformat()
+            self.assertEqual(target_date, "2026-11-24")
+
+            sched_resp = self.client.get("/scheduling")
+            self.assertEqual(sched_resp.status_code, 200)
+            self.assertIn("2-Business-Day QIE / C-CDA Pre-Visit Sweeper", sched_resp.text)
+            self.assertIn("NEW CONSULT (QIE Eligible)", sched_resp.text)
+            self.assertIn("FOLLOW-UP (Excluded)", sched_resp.text)
+            self.assertIn("CANCELLED", sched_resp.text)
+            self.assertIn("Run 2-Business-Day QIE Pre-Visit Sweeper (6 Eligible)", sched_resp.text)
+
+            # First sweep creates 6 idempotent drafts across all 3 neurology providers
+            sweep1 = self.client.post(
+                "/api/scheduling/run-previsit-prep",
+                data={"target_date": target_date, "selected_date": target_date, "provider_npi": "ALL"},
+                follow_redirects=True,
+            )
+            self.assertEqual(sweep1.status_code, 200)
+            self.assertIn("6 eligible new consult(s)", sweep1.text)
+            self.assertIn("6 new &#x27;Outside records - pre-visit&#x27; draft(s) staged", sweep1.text)
+            self.assertIn("medical-records-review", sweep1.text)
+            self.assertEqual(len(scheduling_service.list_drafts()), 6)
+
+            # Second sweep is strictly idempotent (0 new drafts created, 6 skipped)
+            sweep2 = self.client.post(
+                "/api/scheduling/run-previsit-prep",
+                data={"target_date": target_date, "selected_date": target_date, "provider_npi": "ALL"},
+                follow_redirects=True,
+            )
+            self.assertEqual(sweep2.status_code, 200)
+            self.assertIn("0 new &#x27;Outside records - pre-visit&#x27; draft(s) staged, 6 existing skipped", sweep2.text)
+            self.assertEqual(len(scheduling_service.list_drafts()), 6)
+
+            audit_resp = self.client.get("/hie/audit")
+            self.assertEqual(audit_resp.status_code, 200)
+            self.assertIn("QIE_PREVISIT_SWEEP", audit_resp.text)
+        finally:
+            scheduling_service.reset()
+
+    def test_roi_portal_workflow_deadlines_fees_and_audit_log(self):
+        """Verifies /roi dashboard, MN Stat 144.292 fee creation, waiver enforcement, and pipeline dispatch."""
+        import os
+        import tempfile
+        from app.roi_service import ROIPortalService
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            temp_roi = ROIPortalService(db_path=os.path.join(tmp_dir, "test_portal_roi.db"))
+            with patch("app.portal.roi_service", temp_roi):
+                roi_get = self.client.get("/roi")
+                self.assertEqual(roi_get.status_code, 200)
+                self.assertIn("ROI-2026-1001", roi_get.text)
+                self.assertIn("$0.00 (Waived)", roi_get.text)
+                self.assertIn("Statutory Ceiling Profile Linter Advisory", roi_get.text)
+
+                # Create a new 40-page statutory attorney request ($10 + 30*$1.56 + 10*$0.35 = $60.30 electronic)
+                create_resp = self.client.post(
+                    "/api/roi/requests",
+                    data={
+                        "patient_mrn": "MRN734901",
+                        "requestor_name": "Twin Cities Counsel LLP",
+                        "requestor_type": "attorney",
+                        "purpose_of_disclosure": "Trigeminal Neuralgia MRA Records",
+                        "delivery_method": "Electronic / Portal",
+                        "page_count": "40",
+                        "workplace_profile": "STATUTORY",
+                        "is_expedited": "1",
+                    },
+                    follow_redirects=True,
+                )
+                self.assertEqual(create_resp.status_code, 200)
+                self.assertIn("Calculated fee $60.30", create_resp.text)
+                self.assertIn("Twin Cities Counsel LLP", create_resp.text)
+
+                # Create a NORAN flat-fee request clamped or warned, plus public assistance $0.00 waiver
+                waiver_resp = self.client.post(
+                    "/api/roi/requests",
+                    data={
+                        "patient_mrn": "MRN673419",
+                        "requestor_name": "MN DHS Disability Review",
+                        "requestor_type": "government",
+                        "purpose_of_disclosure": "SSI Disability Appeal",
+                        "delivery_method": "Electronic / Portal",
+                        "page_count": "95",
+                        "workplace_profile": "NORAN",
+                        "is_public_assistance_appeal": "1",
+                    },
+                    follow_redirects=True,
+                )
+                self.assertEqual(waiver_resp.status_code, 200)
+                self.assertIn("Calculated fee $0.00 (Waived)", waiver_resp.text)
+
+                # Advance ROI-2026-1001 from Invoiced -> Dispatched
+                adv_resp = self.client.post(
+                    "/api/roi/requests/ROI-2026-1001/advance",
+                    data={"status_filter": "ALL"},
+                    follow_redirects=True,
+                )
+                self.assertEqual(adv_resp.status_code, 200)
+                self.assertIn("Request ROI-2026-1001 transitioned to &#x27;Dispatched&#x27;", adv_resp.text)
+                self.assertIn("DISCLOSURE_DISPATCHED", adv_resp.text)
+
 
 if __name__ == "__main__":
     unittest.main()

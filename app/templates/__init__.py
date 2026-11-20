@@ -19,6 +19,8 @@ from app.templates.audit import (
     render_audit_page,
     render_engineering_page,
 )
+from app.templates.scheduling import render_scheduling_page
+from app.templates.roi import render_roi_page
 
 __all__ = [
     "CSS",
@@ -28,6 +30,8 @@ __all__ = [
     "render_encounters_page",
     "render_flowsheet_page",
     "render_referrals_page",
+    "render_scheduling_page",
+    "render_roi_page",
     "render_audit_page",
     "render_engineering_page",
 ]

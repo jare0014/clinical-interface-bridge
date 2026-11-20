@@ -48,6 +48,8 @@ def render_shell(
         <a class="{'active' if active_nav == 'encounters' else ''}" href="/chart/encounters?patient_id={current_pid}">Clinic Encounters &amp; Docs</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Flowsheet / Labs</a>
         <a class="{'active' if active_nav == 'referrals' else ''}" href="/chart/referrals?patient_id={current_pid}">C-CDA Referrals</a>
+        <a class="{'active' if active_nav == 'scheduling' else ''}" href="/scheduling">Schedule &amp; QIE Prep</a>
+        <a class="{'active' if active_nav == 'roi' else ''}" href="/roi">HIM ROI &amp; Subpoenas</a>
         <a href="javascript:void(0)" onclick="openModal('modal-transmit-lab')">Orders (CPOE)</a>
         <a href="/chart/encounters?patient_id={current_pid}">Histories &amp; Consults</a>
         <a href="/chart?patient_id={current_pid}#section-registration">Registration</a>
@@ -60,6 +62,8 @@ def render_shell(
 
       <nav class="sidebar-app-tabs">
         <a class="{'active' if active_nav in ('chart', 'encounters', 'flowsheet', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Chart</a>
+        <a class="{'active' if active_nav == 'scheduling' else ''}" href="/scheduling">Scheduling &amp; QIE Sweeper</a>
+        <a class="{'active' if active_nav == 'roi' else ''}" href="/roi">ROI &amp; Subpoena Portal</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Transmission Audit</a>
         <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">Engineering Console</a>
       </nav>
@@ -71,6 +75,8 @@ def render_shell(
       <div class="ribbon-tabs-bar">
         <a class="{'active' if active_nav in ('chart', 'encounters', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Home</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Orders &amp; Labs</a>
+        <a class="{'active' if active_nav == 'scheduling' else ''}" href="/scheduling">Scheduling &amp; QIE</a>
+        <a class="{'active' if active_nav == 'roi' else ''}" href="/roi">HIM ROI</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Exchange</a>
         <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">System Admin</a>
       </div>
@@ -94,6 +100,12 @@ def render_shell(
         </a>
         <a class="ribbon-btn" href="/chart/referrals?patient_id={current_pid}">
           <b>🗂️</b>C-CDA Referrals
+        </a>
+        <a class="ribbon-btn" href="/scheduling">
+          <b>📅</b>Schedule &amp; QIE
+        </a>
+        <a class="ribbon-btn" href="/roi">
+          <b>⚖️</b>ROI Portal
         </a>
         <a class="ribbon-btn" href="/hie/audit">
           <b>🔀</b>HIE Wire Audit

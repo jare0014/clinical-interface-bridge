@@ -10,6 +10,8 @@ from app.templates import (
     render_patient_banner,
     render_chart_summary_page,
     render_flowsheet_page,
+    render_scheduling_page,
+    render_roi_page,
     render_audit_page,
     render_engineering_page,
 )
@@ -24,6 +26,8 @@ from app.templates.flowsheet import (
     render_chart_summary_page as direct_render_chart_summary_page,
     render_flowsheet_page as direct_render_flowsheet_page,
 )
+from app.templates.scheduling import render_scheduling_page as direct_render_scheduling_page
+from app.templates.roi import render_roi_page as direct_render_roi_page
 from app.templates.audit import (
     render_audit_page as direct_render_audit_page,
     render_engineering_page as direct_render_engineering_page,
@@ -40,6 +44,8 @@ class TestModularTemplates(unittest.TestCase):
         self.assertIs(render_patient_banner, direct_render_patient_banner)
         self.assertIs(render_chart_summary_page, direct_render_chart_summary_page)
         self.assertIs(render_flowsheet_page, direct_render_flowsheet_page)
+        self.assertIs(render_scheduling_page, direct_render_scheduling_page)
+        self.assertIs(render_roi_page, direct_render_roi_page)
         self.assertIs(render_audit_page, direct_render_audit_page)
         self.assertIs(render_engineering_page, direct_render_engineering_page)
 
@@ -222,7 +228,32 @@ class TestModularTemplates(unittest.TestCase):
         self.assertIn('href="/chart/flowsheet?patient_id=p1">Orders &amp; Labs</a>', shell_html)
         self.assertIn('href="/hie/audit">HIE Exchange</a>', shell_html)
         self.assertIn('href="/engineering">System Admin</a>', shell_html)
+        self.assertIn('href="/scheduling">Scheduling &amp; QIE</a>', shell_html)
+        self.assertIn('href="/roi">HIM ROI</a>', shell_html)
         self.assertIn('href="/chart?patient_id=p1#section-alerts"', shell_html)
+
+    def test_render_scheduling_and_roi_pages(self):
+        """Verifies scheduling QIE sweeper and HIM ROI page templates render cleanly."""
+        sched_html = render_scheduling_page(
+            appointments=[],
+            drafts=[],
+            selected_date="2026-11-24",
+            selected_provider_npi="ALL",
+            target_sweep_date="2026-11-24",
+        )
+        self.assertIn("2-Business-Day QIE / C-CDA Pre-Visit Sweeper", sched_html)
+        self.assertIn("Outside records - pre-visit", sched_html)
+
+        roi_html = render_roi_page(
+            requests_rows=[],
+            audit_rows=[],
+            patients=[{"mrn": "MRN298678", "given": "Eleanor", "family": "Sterling"}],
+            total_count=0,
+            urgent_count=0,
+            waived_count=0,
+        )
+        self.assertIn("HIM Release of Information (ROI)", roi_html)
+        self.assertIn("disclosures_audit_log", roi_html)
 
 
 if __name__ == "__main__":
