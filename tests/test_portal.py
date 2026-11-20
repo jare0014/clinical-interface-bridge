@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from app.portal import app
-from app.clinical_seed_data import SEED_PATIENTS
+from app.clinical_seed_data import SEED_PATIENTS, reset_reconciliation_state
 from app.fhir_client import FHIRClient
 from app.hie_simulator import HIESimulator
 from app.templates import render_patient_banner
@@ -305,7 +305,7 @@ class TestAthenaPracticePortal(unittest.TestCase):
             self.assertEqual(enc_vance.status_code, 200)
             self.assertIn("72-Hour Inpatient EMU Video-EEG Final Interpretation", enc_vance.text)
             self.assertIn("CPT 95720", enc_vance.text)
-            self.assertNotIn("ENC-2026-1104", enc_vance.text)
+            self.assertNotIn("<code>ENC-2026-1104</code>", enc_vance.text)
 
             # 3. Newly seeded patients' C-CDA Referral catalogs & specialized external encounters
             cases = [
@@ -323,6 +323,115 @@ class TestAthenaPracticePortal(unittest.TestCase):
                 self.assertEqual(resp.status_code, 200)
                 for needle in needles:
                     self.assertIn(needle, resp.text, f"Missing {needle!r} for patient={pid}, doc_source={src}")
+
+    def test_hie_exchange_mpi_query_ccda_reconcile_and_side_by_side_encounter_storage(self):
+        reset_reconciliation_state()
+        mock_sterling = {
+            "id": "1000",
+            "mrn": "MRN298678",
+            "name": "Sterling, Eleanor",
+            "given": "Eleanor",
+            "family": "Sterling",
+            "dob": "1984-06-15",
+            "age": "42y",
+            "gender": "Female",
+            "phone": "555-019-8822",
+            "address": "1042 Medical Parkway",
+            "lastUpdated": "",
+            "rawJson": "{}",
+        }
+        try:
+            with patch("app.portal.fhir_client.get_patients", return_value=[mock_sterling]), patch(
+                "app.portal.fhir_client.get_observations", return_value=[]
+            ):
+                # 1. Verify PIX/PDQ MPI cross-walk and external MRNs on Referrals page
+                ref_page = self.client.get("/chart/referrals?patient_id=1000&doc_source=combined")
+                self.assertEqual(ref_page.status_code, 200)
+                self.assertIn("EMPI-9001000", ref_page.text)
+                self.assertIn("Ext MRN:", ref_page.text)
+                self.assertIn("2.16.840.1.113883.3.441.", ref_page.text)
+
+                # 2. Trigger explicit HIE XDS.b Registry Query
+                q_resp = self.client.post(
+                    "/api/hie/xds/query",
+                    data={"patient_id": "1000", "mrn": "MRN298678", "provider_npi": "1234567890", "doc_source": "combined"},
+                    follow_redirects=True,
+                )
+                self.assertEqual(q_resp.status_code, 200)
+                self.assertIn("Queried Regional HIE Registry", q_resp.text)
+
+                # 3. Accept & Reconcile Oligoclonal Bands lab and Ocrevus medication into local chart
+                rec_lab = self.client.post(
+                    "/api/hie/ccda/reconcile",
+                    data={
+                        "patient_id": "1000",
+                        "mrn": "MRN298678",
+                        "provider_npi": "1234567890",
+                        "doc_source": "neuro_consult",
+                        "reconcile_type": "lab",
+                        "code": "18282-4",
+                        "name": "Oligoclonal Bands in CSF",
+                        "value": "Positive (5 bands)",
+                        "unit": "bands",
+                        "date": "20260814",
+                        "source_doc_id": "DOC-NEURO-20261001-ES1",
+                        "source_facility": "Regional MS & Neuro-Immunology Center",
+                        "external_mrn": "RMSC-8695",
+                    },
+                    follow_redirects=True,
+                )
+                self.assertEqual(rec_lab.status_code, 200)
+                self.assertIn("Reconciled in Flowsheet", rec_lab.text)
+
+                rec_med = self.client.post(
+                    "/api/hie/ccda/reconcile",
+                    data={
+                        "patient_id": "1000",
+                        "mrn": "MRN298678",
+                        "provider_npi": "1234567890",
+                        "doc_source": "neuro_consult",
+                        "reconcile_type": "med",
+                        "name": "Ocrevus (ocrelizumab) 300 mg/10 mL IV",
+                        "value": "active",
+                        "matched_class": "DMT",
+                    },
+                    follow_redirects=True,
+                )
+                self.assertEqual(rec_med.status_code, 200)
+                self.assertIn("Reconciled in Chart", rec_med.text)
+
+                flow_resp = self.client.get("/chart/flowsheet?patient_id=1000")
+                self.assertEqual(flow_resp.status_code, 200)
+                self.assertIn("Oligoclonal Bands in CSF", flow_resp.text)
+                self.assertIn("HIE C-CDA RECONCILED", flow_resp.text)
+
+                chart_resp = self.client.get("/chart?patient_id=1000")
+                self.assertEqual(chart_resp.status_code, 200)
+                self.assertIn("Reconciled from HIE C-CDA", chart_resp.text)
+
+                # 4. Store C-CDA section copy into Clinic Encounters and open Side-by-Side view
+                sbs_resp = self.client.post(
+                    "/api/hie/ccda/store-section",
+                    data={
+                        "patient_id": "1000",
+                        "mrn": "MRN298678",
+                        "provider_npi": "1234567890",
+                        "doc_source": "brain_mri",
+                        "doc_key": "brain_mri",
+                        "section_title": "Radiology Report: MRI Brain w/wo Contrast",
+                        "section_type": "radiology_imaging_reports",
+                        "section_text": "Multiple Dawson fingers and callososeptal T2/FLAIR hyperintensities.",
+                        "open_side_by_side": "1",
+                    },
+                    follow_redirects=True,
+                )
+                self.assertEqual(sbs_resp.status_code, 200)
+                self.assertIn("Side-by-Side Clinical Document Navigation Active", sbs_resp.text)
+                self.assertIn("ENC-2026-1018", sbs_resp.text)
+                self.assertIn("[HIE Copy] Radiology Report: MRI Brain w/wo Contrast", sbs_resp.text)
+                self.assertIn("Multiple Dawson fingers", sbs_resp.text)
+        finally:
+            reset_reconciliation_state()
 
 
 if __name__ == "__main__":

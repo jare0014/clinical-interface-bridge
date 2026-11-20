@@ -8,6 +8,7 @@ Comprehensive Epilepsy, and Headache / Facial Pain workflows, including:
 """
 
 import json
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -942,11 +943,164 @@ def _build_encounter_fhir_bundle(patient: Dict[str, Any], enc: Dict[str, Any]) -
     return json.dumps(bundle, indent=2)
 
 
+EXTERNAL_FACILITY_DIRECTORY: Dict[str, Dict[str, str]] = {
+    "Regional MS & Neuro-Immunology Center": {"prefix": "RMSC", "oid": "2.16.840.1.113883.3.441.101"},
+    "Midwest Advanced Neuro-Imaging": {"prefix": "MANI", "oid": "2.16.840.1.113883.3.441.102"},
+    "Illinois Eye & Ear Infirmary": {"prefix": "IEEI", "oid": "2.16.840.1.113883.3.441.103"},
+    "Mercy General Hospital ED": {"prefix": "MGH", "oid": "2.16.840.1.113883.3.441.104"},
+    "Springfield Internal Medicine Associates": {"prefix": "SIMA", "oid": "2.16.840.1.113883.3.441.105"},
+    "Comprehensive Epilepsy Transfer Clinic": {"prefix": "CETC", "oid": "2.16.840.1.113883.3.441.106"},
+    "Midwest 3T Neuro-Radiology": {"prefix": "M3TR", "oid": "2.16.840.1.113883.3.441.107"},
+    "University Hospital Phase-1 Epilepsy Monitoring Unit": {"prefix": "UHE", "oid": "2.16.840.1.113883.3.441.108"},
+    "Prairie Renal & Hypertension Specialists": {"prefix": "PRHS", "oid": "2.16.840.1.113883.3.441.109"},
+    "Memorial Medical Center Emergency Department": {"prefix": "MMCE", "oid": "2.16.840.1.113883.3.441.110"},
+    "Midwest Headache & Autonomic Institute": {"prefix": "MHAI", "oid": "2.16.840.1.113883.3.441.111"},
+    "Heartland Diagnostic Imaging": {"prefix": "HDI", "oid": "2.16.840.1.113883.3.441.112"},
+    "Heartland Autonomic Testing Center": {"prefix": "HATC", "oid": "2.16.840.1.113883.3.441.113"},
+    "University Medical Center Neuro-Immunology": {"prefix": "UMCN", "oid": "2.16.840.1.113883.3.441.114"},
+    "University Hospital Neuroradiology": {"prefix": "UHNR", "oid": "2.16.840.1.113883.3.441.115"},
+    "University Medical Center Inpatient Neurology": {"prefix": "UMCI", "oid": "2.16.840.1.113883.3.441.116"},
+    "Midwest Urology & Pelvic Health": {"prefix": "MUPH", "oid": "2.16.840.1.113883.3.441.117"},
+    "St. Jude Women's Neurology Transfer Clinic": {"prefix": "SJWN", "oid": "2.16.840.1.113883.3.441.118"},
+    "Springfield Women's & MFM Pavilion": {"prefix": "SWMF", "oid": "2.16.840.1.113883.3.441.119"},
+    "St. Jude Facial Pain Transfer Clinic": {"prefix": "SJFP", "oid": "2.16.840.1.113883.3.441.120"},
+    "Midwest Cranial Neurosurgery Associates": {"prefix": "MCNA", "oid": "2.16.840.1.113883.3.441.121"},
+    "Springfield Oral & Maxillofacial Associates": {"prefix": "SOMA", "oid": "2.16.840.1.113883.3.441.122"},
+}
+
+RECONCILED_CHART_ITEMS: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+STORED_CCDA_ENCOUNTERS: Dict[str, List[Dict[str, Any]]] = {}
+
+
+def reset_reconciliation_state() -> None:
+    """Clears in-memory C-CDA reconciliation and stored encounter copies (useful for tests)."""
+    RECONCILED_CHART_ITEMS.clear()
+    STORED_CCDA_ENCOUNTERS.clear()
+
+
+def _patient_store_key(patient: Optional[Dict[str, Any]]) -> str:
+    if not patient:
+        return "UNKNOWN"
+    mrn = str(patient.get("mrn") or "").strip().upper()
+    if mrn and mrn != "UNASSIGNED":
+        return mrn
+    return str(patient.get("id") or "UNKNOWN").strip()
+
+
+def reconcile_ccda_item_to_chart(
+    patient: Dict[str, Any],
+    item_type: str,
+    item_data: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Accepts and reconciles a discrete C-CDA lab, medication, or problem into the local chart."""
+    key = _patient_store_key(patient)
+    bucket = RECONCILED_CHART_ITEMS.setdefault(key, {"labs": [], "medications": [], "problems": []})
+    record = dict(item_data)
+
+    if item_type == "lab":
+        code = str(record.get("code", "")).strip()
+        date = str(record.get("date", "")).strip()
+        existing = next(
+            (x for x in bucket["labs"] if str(x.get("code", "")) == code and str(x.get("date", "")) == date),
+            None,
+        )
+        if existing:
+            return existing
+        bucket["labs"].append(record)
+        return record
+
+    if item_type == "medication":
+        name_norm = str(record.get("name", "")).strip().lower()
+        existing = next((x for x in bucket["medications"] if str(x.get("name", "")).strip().lower() == name_norm), None)
+        if existing:
+            return existing
+        bucket["medications"].append(record)
+        return record
+
+    # problem
+    code = str(record.get("code", "")).strip()
+    existing = next((x for x in bucket["problems"] if str(x.get("code", "")) == code), None)
+    if existing:
+        return existing
+    bucket["problems"].append(record)
+    return record
+
+
+def get_reconciled_chart_items(patient: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """Returns accepted/reconciled external C-CDA labs, medications, and problems for the patient."""
+    key = _patient_store_key(patient)
+    bucket = RECONCILED_CHART_ITEMS.get(key)
+    if not bucket:
+        return {"labs": [], "medications": [], "problems": []}
+    return {
+        "labs": list(bucket["labs"]),
+        "medications": list(bucket["medications"]),
+        "problems": list(bucket["problems"]),
+    }
+
+
+def store_ccda_section_as_encounter(
+    patient: Dict[str, Any],
+    doc_meta: Dict[str, Any],
+    section_title: str,
+    section_type: str,
+    section_text: str,
+    provider_directive: str = "",
+) -> Dict[str, Any]:
+    """Stores a copy of an external C-CDA section in Clinic Encounters for side-by-side navigation."""
+    key = _patient_store_key(patient)
+    stored_list = STORED_CCDA_ENCOUNTERS.setdefault(key, [])
+
+    doc_id = str(doc_meta.get("doc_id") or "EXT-CCDA")
+    clean_title = section_title.strip() or section_type or "External C-CDA Section"
+    existing = next(
+        (e for e in stored_list if e.get("source_doc_id") == doc_id and e.get("section_title") == clean_title),
+        None,
+    )
+    if existing:
+        return existing
+
+    suffix = doc_id[-3:] if len(doc_id) >= 3 else doc_id
+    enc_id = f"HIE-{suffix}-{len(stored_list) + 1}"
+    ext_mrn = str(doc_meta.get("external_mrn") or "EXT-UNKNOWN")
+    fac_oid = str(doc_meta.get("facility_oid") or "2.16.840.1.113883.3.441")
+    facility = str(doc_meta.get("facility") or "External HIE Partner")
+    author = str(doc_meta.get("author") or "External Attending")
+    entry = {
+        "encounter_id": enc_id,
+        "date": f"{doc_meta.get('date', '2026-11-01')} (HIE Ingest)",
+        "category": "external_ccda",
+        "is_external_ccda": True,
+        "external_mrn": ext_mrn,
+        "facility_oid": fac_oid,
+        "source_doc_id": doc_id,
+        "section_title": clean_title,
+        "encounter_type": f"HIE C-CDA Section ({section_type})",
+        "title": f"[HIE Copy] {clean_title} — {doc_meta.get('title', 'External C-CDA')}",
+        "provider": f"{author} ({facility})",
+        "department": f"External HIE: {facility} · Ext MRN: {ext_mrn}",
+        "status": "Imported C-CDA Copy",
+        "chief_complaint": f"Imported from External C-CDA {doc_id} ({facility}, OID {fac_oid})",
+        "vitals": {
+            "Source": "External HIE",
+            "Ext MRN": ext_mrn,
+            "Doc ID": doc_id,
+            "Section": section_type,
+        },
+        "hpi": section_text,
+        "exam_or_findings": f"Extracted C-CDA R2.1 Section: {clean_title} ({section_type}). Full narrative preserved above without redaction for authorized local chart comparison.",
+        "assessment": f"External HIE Record cross-walked via Enterprise MPI to local MRN {patient.get('mrn', '')}.",
+        "plan": provider_directive or "Filed in local Clinic Encounters for side-by-side clinical comparison and reconciliation.",
+    }
+    stored_list.insert(0, entry)
+    return entry
+
+
 def get_patient_clinic_encounters(
     patient: Optional[Dict[str, Any]],
     category: str = "all",
 ) -> List[Dict[str, Any]]:
-    """Returns native direct clinic EMR encounters for the patient (filtered optionally by category)."""
+    """Returns native direct clinic EMR encounters and stored C-CDA section copies for the patient."""
     if not patient or not (patient.get("id") or "").strip():
         return []
     prof = get_patient_clinical_profile(patient)
@@ -954,8 +1108,11 @@ def get_patient_clinic_encounters(
         gender = str(patient.get("gender") or "").strip().lower()
         prof = SEED_PATIENTS["MRN105955"] if gender.startswith("m") else SEED_PATIENTS["MRN298678"]
 
+    key = _patient_store_key(patient)
+    combined_raw = list(STORED_CCDA_ENCOUNTERS.get(key, [])) + list(prof.get("clinic_encounters", []))
+
     items: List[Dict[str, Any]] = []
-    for raw_enc in prof.get("clinic_encounters", []):
+    for raw_enc in combined_raw:
         if category != "all" and raw_enc.get("category") != category:
             continue
         copy_enc = dict(raw_enc)
@@ -1496,8 +1653,37 @@ def _bind_static_xml(xml_text: str, patient: Dict[str, Any]) -> str:
     return updated
 
 
+def _enrich_doc_with_external_identity(
+    doc: Dict[str, Any],
+    prof: Dict[str, Any],
+    idx: int,
+) -> Dict[str, Any]:
+    """Assigns each external C-CDA document a distinct outside-facility MRN and Assigning Authority OID."""
+    facility = doc["facility"]
+    dir_entry = EXTERNAL_FACILITY_DIRECTORY.get(
+        facility,
+        {"prefix": f"HIE{idx}", "oid": f"2.16.840.1.113883.3.441.{200 + idx}"},
+    )
+    suffix_digits = "".join(ch for ch in prof["mrn"] if ch.isdigit())[-4:] or "1000"
+    external_mrn = f"{dir_entry['prefix']}-{int(suffix_digits) + idx * 17}"
+    facility_oid = dir_entry["oid"]
+
+    enriched = dict(doc)
+    enriched["external_mrn"] = external_mrn
+    enriched["facility_oid"] = facility_oid
+    enriched["xds_home_community_id"] = f"urn:oid:{facility_oid}"
+    enriched["match_confidence"] = "99.8% Deterministic (PDQ Name+DOB+Sex+Telecom)"
+    enriched["xml_text"] = re.sub(
+        r'(<patientRole>\s*<id\s+root=")[^"]*("\s+extension=")[^"]*(")',
+        rf'\g<1>{facility_oid}\g<2>{external_mrn}\g<3>',
+        enriched["xml_text"],
+        count=1,
+    )
+    return enriched
+
+
 def get_patient_ccda_catalog(patient: Dict[str, Any], samples_dir: Path) -> Dict[str, Any]:
-    """Returns all external C-CDA R2.1 documents and UI labels for the active chart patient."""
+    """Queries external HIE documents via patient identifiers & MPI cross-walk for the active chart patient."""
     prof = get_patient_clinical_profile(patient)
     if not prof:
         gender = str(patient.get("gender") or "").strip().lower()
@@ -1583,16 +1769,36 @@ def get_patient_ccda_catalog(patient: Dict[str, Any], samples_dir: Path) -> Dict
             "xml_text": extra["xml"],
         })
 
+    enriched_docs = [_enrich_doc_with_external_identity(d, prof, idx) for idx, d in enumerate(documents, start=1)]
+
     doc_labels: Dict[str, str] = {
-        "combined": f"Combined CareEverywhere Package (All {len(documents)} C-CDA Encounters)",
+        "combined": f"Combined CareEverywhere Package (All {len(enriched_docs)} C-CDA Encounters)",
     }
-    for doc_item in documents:
+    for doc_item in enriched_docs:
         doc_labels[doc_item["key"]] = doc_item["label"]
+
+    empi_num = prof["id"].replace("pt-", "")
+    mpi_crosswalk = {
+        "local_mrn": mrn,
+        "local_assigning_authority": "urn:oid:2.16.840.1.113883.19.5.1 (St. Jude Neurology EHR)",
+        "empi_id": f"EMPI-900{empi_num}",
+        "query_protocol": "IHE PIXv3 / PDQv3 + XDS.b Registry Stored Query (ITI-18)",
+        "demographics_matched": f"{given} {family} · DOB {prof['dob']} · {prof['gender']}",
+        "external_links": [
+            {
+                "facility": d["facility"],
+                "external_mrn": d["external_mrn"],
+                "facility_oid": d["facility_oid"],
+            }
+            for d in enriched_docs
+        ],
+    }
 
     return {
         "default_provider_npi": prof["default_provider_npi"],
-        "documents": documents,
+        "documents": enriched_docs,
         "doc_labels": doc_labels,
+        "mpi_crosswalk": mpi_crosswalk,
     }
 
 

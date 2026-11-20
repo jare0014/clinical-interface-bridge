@@ -9,6 +9,8 @@ import os
 import re
 import sys
 import time
+import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -30,6 +32,9 @@ from app.clinical_seed_data import (
     get_patient_ccda_catalog,
     get_patient_clinic_encounters,
     get_patient_clinical_profile,
+    get_reconciled_chart_items,
+    reconcile_ccda_item_to_chart,
+    store_ccda_section_as_encounter,
 )
 from app.fhir_client import FHIRClient
 from app.hie_simulator import simulator
@@ -144,6 +149,7 @@ def clinic_encounters(
     patient_id: Optional[str] = None,
     mrn: Optional[str] = None,
     encounter_id: Optional[str] = None,
+    compare_id: Optional[str] = None,
     category: str = "all",
 ):
     patients = fhir_client.get_patients(limit=50)
@@ -170,11 +176,21 @@ def clinic_encounters(
     )
     all_encounters = get_patient_clinic_encounters(display_patient, category="all")
     encounters = get_patient_clinic_encounters(display_patient, category=category)
+
+    compare_encounter = None
+    if compare_id:
+        compare_encounter = next((e for e in all_encounters if e["encounter_id"] == compare_id), None)
+
     selected_encounter = None
     if encounter_id:
         selected_encounter = next((e for e in encounters if e["encounter_id"] == encounter_id), None)
         if not selected_encounter:
             selected_encounter = next((e for e in all_encounters if e["encounter_id"] == encounter_id), None)
+    elif compare_encounter:
+        selected_encounter = next(
+            (e for e in all_encounters if e["encounter_id"] != compare_encounter["encounter_id"] and not e.get("is_external_ccda")),
+            None,
+        ) or next((e for e in all_encounters if e["encounter_id"] != compare_encounter["encounter_id"]), None)
     if not selected_encounter and encounters:
         selected_encounter = encounters[0]
 
@@ -185,6 +201,8 @@ def clinic_encounters(
         category=category,
         observations=observations,
         total_encounter_count=len(all_encounters),
+        compare_encounter=compare_encounter,
+        all_encounters=all_encounters,
     )
     return render_shell(
         title=f"Clinic Encounters: {display_patient['name']}",
@@ -247,40 +265,15 @@ def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
     )
 
 
-@app.get("/chart/referrals", response_class=HTMLResponse)
-def chart_referrals(
-    patient_id: Optional[str] = None,
-    mrn: Optional[str] = None,
-    provider_npi: Optional[str] = None,
-    doc_source: str = "combined",
-):
-    patients = fhir_client.get_patients(limit=50)
-    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
-
-    display_patient = current_patient or _enrich_patient_context({
-        "id": "",
-        "mrn": "MRN298678",
-        "name": "Sterling, Eleanor",
-        "given": "Eleanor",
-        "family": "Sterling",
-        "dob": "1984-06-15",
-        "age": "42y",
-        "gender": "Female",
-        "phone": "555-019-8822",
-        "address": "1042 Medical Parkway, Springfield, IL 62704",
-        "lastUpdated": "",
-        "rawJson": "{}",
-    })
-    observations = (
-        fhir_client.get_observations(patient_mrn=current_patient.get("mrn"), patient_id=current_patient.get("id"))
-        if current_patient
-        else []
-    )
-
+def _run_ccda_staging_pipeline(
+    display_patient: Dict[str, Any],
+    provider_npi: Optional[str],
+    doc_source: str,
+) -> Dict[str, Any]:
+    """Queries external HIE C-CDA documents, parses sections, and runs ProviderFilterEngine."""
     samples_dir = PROJECT_ROOT / "tests" / "samples"
     pkg = get_patient_ccda_catalog(display_patient, samples_dir)
-    if not provider_npi:
-        provider_npi = pkg["default_provider_npi"]
+    resolved_npi = provider_npi or pkg["default_provider_npi"]
     parser = CCDAParser()
 
     all_docs = pkg["documents"]
@@ -292,10 +285,28 @@ def chart_referrals(
 
     docs: List[CCDADocument] = []
     raw_chunks_xml: List[str] = []
+    parsed_sections: List[Dict[str, Any]] = []
     for item in selected_items:
         xml_str = item["xml_text"]
         raw_chunks_xml.append(xml_str)
-        docs.append(parser.parse_string(xml_str))
+        parsed_doc = parser.parse_string(xml_str)
+        docs.append(parsed_doc)
+        for sec in parsed_doc.sections:
+            if not (sec.text_content or "").strip():
+                continue
+            parsed_sections.append({
+                "doc_id": item["doc_id"],
+                "doc_key": item["key"],
+                "doc_title": item["title"],
+                "facility": item["facility"],
+                "external_mrn": item["external_mrn"],
+                "facility_oid": item["facility_oid"],
+                "author": item["author"],
+                "date": item["date"],
+                "section_title": sec.title or sec.section_type,
+                "section_type": sec.section_type,
+                "text_content": sec.text_content,
+            })
 
     combined_doc = docs[0] if docs else CCDADocument(document_id="EMPTY", title="No C-CDA Samples")
     if len(docs) > 1:
@@ -324,28 +335,104 @@ def chart_referrals(
         "1122334455": "epilepsy seizure EEG LTM levetiracetam lamotrigine mesial temporal sclerosis MRI",
         "9876543210": "migraine trigeminal neuralgia aneurysm MRA Aimovig topiramate carbamazepine sumatriptan propranolol",
     }
-    referral_reason = query_map.get(provider_npi, "neurology consultation MRI CSF medications")
+    referral_reason = query_map.get(resolved_npi, "neurology consultation MRI CSF medications")
 
     engine = ProviderFilterEngine()
     staging_bundle = engine.stage_previsit_brief(
-        provider_npi=provider_npi,
+        provider_npi=resolved_npi,
         referral_reason=referral_reason,
         document=combined_doc,
         indexer=indexer,
         top_k=3,
     )
+    return {
+        "pkg": pkg,
+        "provider_npi": resolved_npi,
+        "docs": docs,
+        "parsed_sections": parsed_sections,
+        "staging_bundle": staging_bundle,
+        "raw_xml_preview": "\n\n<!-- === NEXT C-CDA R2.1 DOCUMENT === -->\n\n".join(raw_chunks_xml),
+    }
 
-    raw_xml_preview = "\n\n<!-- === NEXT C-CDA R2.1 DOCUMENT === -->\n\n".join(raw_chunks_xml)
+
+def _log_hie_portal_event(
+    event_type: str,
+    patient: Dict[str, Any],
+    summary_wire: str,
+    ack_msg: str,
+    mllp_port: int = 8443,
+    storage_target: str = "LOCAL_CHART_RECONCILED",
+) -> None:
+    """Records HIE XDS.b query, C-CDA reconciliation, or section storage into Wire Audit log."""
+    entry = {
+        "id": f"TX-{event_type[:6]}-{int(time.time() * 1000) % 1000000}",
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "eventType": event_type,
+        "patientName": str(patient.get("name", "Unknown")),
+        "mrn": str(patient.get("mrn", "")),
+        "mllpPort": mllp_port,
+        "latencyMs": 14.2,
+        "success": True,
+        "sourceSystem": "CareEverywhere HIE Gateway (PIX/PDQ + XDS.b)",
+        "rawEr7": summary_wire,
+        "rawAck": ack_msg,
+        "security": "AUTHORIZED_HIE_PHI_LOOPBACK",
+        "storageTarget": storage_target,
+    }
+    simulator.audit_log.insert(0, entry)
+
+
+@app.get("/chart/referrals", response_class=HTMLResponse)
+def chart_referrals(
+    patient_id: Optional[str] = None,
+    mrn: Optional[str] = None,
+    provider_npi: Optional[str] = None,
+    doc_source: str = "combined",
+    flash: Optional[str] = None,
+):
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
+
+    display_patient = current_patient or _enrich_patient_context({
+        "id": "",
+        "mrn": "MRN298678",
+        "name": "Sterling, Eleanor",
+        "given": "Eleanor",
+        "family": "Sterling",
+        "dob": "1984-06-15",
+        "age": "42y",
+        "gender": "Female",
+        "phone": "555-019-8822",
+        "address": "1042 Medical Parkway, Springfield, IL 62704",
+        "lastUpdated": "",
+        "rawJson": "{}",
+    })
+    observations = (
+        fhir_client.get_observations(patient_mrn=current_patient.get("mrn"), patient_id=current_patient.get("id"))
+        if current_patient
+        else []
+    )
+
+    staged = _run_ccda_staging_pipeline(display_patient, provider_npi, doc_source)
+    pkg = staged["pkg"]
+    resolved_npi = staged["provider_npi"]
+    staging_bundle = staged["staging_bundle"]
+
     body = render_referrals_page(
         patient=display_patient,
-        provider_npi=provider_npi,
+        provider_npi=resolved_npi,
         doc_source=doc_source,
         staging_bundle=staging_bundle,
         semantic_chunks=staging_bundle.semantic_chunks,
-        raw_xml_preview=raw_xml_preview,
+        raw_xml_preview=staged["raw_xml_preview"],
         observations=observations,
         doc_labels=pkg["doc_labels"],
-        ccda_catalog=all_docs,
+        ccda_catalog=pkg["documents"],
+        mpi_crosswalk=pkg["mpi_crosswalk"],
+        parsed_sections=staged["parsed_sections"],
+        reconciled_items=get_reconciled_chart_items(display_patient),
+        stored_ccda_encounters=get_patient_clinic_encounters(display_patient, category="external_ccda"),
+        flash_msg=flash,
     )
     return render_shell(
         title=f"C-CDA Referrals: {display_patient['name']}",
@@ -353,7 +440,7 @@ def chart_referrals(
         active_nav="referrals",
         patients=patients,
         current_patient=current_patient,
-        docs_for_edit_count=len(docs),
+        docs_for_edit_count=len(staged["docs"]),
     )
 
 
@@ -511,6 +598,226 @@ def api_poll_pending_orders(patient_id: Optional[str] = None, mrn: Optional[str]
         time.sleep(1.0)
     pending = simulator.get_pending_orders(patient_id=patient_id, mrn=mrn)
     return {"pendingCount": len(pending), "justFulfilledCount": len(fulfilled)}
+
+
+@app.post("/api/hie/xds/query")
+def api_xds_query(
+    patient_id: str = Form(""),
+    mrn: str = Form(""),
+    provider_npi: str = Form(""),
+    doc_source: str = Form("combined"),
+):
+    """Executes an IHE PIX/PDQ + XDS.b ITI-18 document registry query using patient identifiers."""
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id or None, mrn=mrn or None)
+    display_patient = current_patient or _enrich_patient_context({
+        "id": patient_id,
+        "mrn": mrn or "MRN298678",
+        "name": "Sterling, Eleanor",
+        "given": "Eleanor",
+        "family": "Sterling",
+        "gender": "Female",
+    })
+    pkg = get_patient_ccda_catalog(display_patient, PROJECT_ROOT / "tests" / "samples")
+    cw = pkg["mpi_crosswalk"]
+    resolved_npi = provider_npi or pkg["default_provider_npi"]
+    _log_hie_portal_event(
+        event_type="XDS_ITI18_QUERY",
+        patient=display_patient,
+        summary_wire=(
+            f"PIXv3/PDQv3 Cross-Walk Local={cw['local_mrn']} -> {cw['empi_id']}\n"
+            f"Matched {len(pkg['documents'])} External C-CDA R2.1 Manifests: "
+            + ", ".join(f"{l['facility']}[{l['external_mrn']}]" for l in cw["external_links"])
+        ),
+        ack_msg=f"ITI-18 Registry Query OK · {len(pkg['documents'])} XDSDocumentEntry objects returned",
+        storage_target="HIE_XDS_MANIFEST",
+    )
+    flash = urllib.parse.quote_plus(
+        f"Queried Regional HIE Registry (PIX/PDQ + XDS.b ITI-18): Matched {cw['empi_id']} across {len(pkg['documents'])} external facility records."
+    )
+    pid_q = urllib.parse.quote_plus(str(display_patient.get("id", patient_id)))
+    return RedirectResponse(
+        url=f"/chart/referrals?patient_id={pid_q}&provider_npi={resolved_npi}&doc_source={doc_source}&flash={flash}",
+        status_code=303,
+    )
+
+
+@app.post("/api/hie/ccda/reconcile")
+def api_reconcile_ccda(
+    patient_id: str = Form(""),
+    mrn: str = Form(""),
+    provider_npi: str = Form(""),
+    doc_source: str = Form("combined"),
+    reconcile_type: str = Form("lab"),
+    code: str = Form(""),
+    name: str = Form(""),
+    value: str = Form(""),
+    unit: str = Form(""),
+    date: str = Form(""),
+    matched_class: str = Form(""),
+    source_doc_id: str = Form(""),
+    source_facility: str = Form("External HIE"),
+    external_mrn: str = Form(""),
+):
+    """Accepts and reconciles C-CDA labs or medications from the HIE parser into the local patient chart."""
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id or None, mrn=mrn or None)
+    display_patient = current_patient or _enrich_patient_context({
+        "id": patient_id,
+        "mrn": mrn or "MRN298678",
+        "name": "Sterling, Eleanor",
+        "given": "Eleanor",
+        "family": "Sterling",
+        "gender": "Female",
+    })
+    staged = _run_ccda_staging_pipeline(display_patient, provider_npi or None, doc_source)
+    resolved_npi = staged["provider_npi"]
+    bundle = staged["staging_bundle"]
+
+    count = 0
+    if reconcile_type == "lab":
+        reconcile_ccda_item_to_chart(
+            display_patient,
+            "lab",
+            {
+                "code": code,
+                "name": name,
+                "value": value,
+                "unit": unit,
+                "date": date,
+                "source_doc_id": source_doc_id,
+                "source_facility": source_facility,
+                "external_mrn": external_mrn,
+            },
+        )
+        count = 1
+        flash_text = f"Accepted & reconciled {name} ({code}) into local Clinical Flowsheet."
+    elif reconcile_type == "med":
+        reconcile_ccda_item_to_chart(
+            display_patient,
+            "medication",
+            {
+                "name": name,
+                "status": value or "Active",
+                "matched_class": matched_class,
+                "source_doc_id": source_doc_id,
+                "source_facility": source_facility,
+            },
+        )
+        count = 1
+        flash_text = f"Accepted & reconciled {name} into Active Medications."
+    elif reconcile_type in ("all_labs", "all_findings"):
+        default_meta = (staged["pkg"]["documents"] or [{}])[0]
+        for lab in bundle.deterministic_labs:
+            reconcile_ccda_item_to_chart(
+                display_patient,
+                "lab",
+                {
+                    "code": lab.get("code", ""),
+                    "name": lab.get("name", ""),
+                    "value": lab.get("value", ""),
+                    "unit": lab.get("unit", ""),
+                    "date": lab.get("date", ""),
+                    "source_doc_id": default_meta.get("doc_id", ""),
+                    "source_facility": default_meta.get("facility", "External HIE"),
+                    "external_mrn": default_meta.get("external_mrn", ""),
+                },
+            )
+            count += 1
+        if reconcile_type == "all_findings":
+            for med in bundle.deterministic_meds:
+                reconcile_ccda_item_to_chart(
+                    display_patient,
+                    "medication",
+                    {
+                        "name": med.get("name", ""),
+                        "status": med.get("status", "Active"),
+                        "matched_class": med.get("matched_class", ""),
+                        "source_doc_id": default_meta.get("doc_id", ""),
+                        "source_facility": default_meta.get("facility", "External HIE"),
+                    },
+                )
+                count += 1
+        flash_text = f"Accepted & reconciled {count} filtered C-CDA finding(s) into local chart."
+    else:
+        flash_text = "No reconciliation changes applied."
+
+    _log_hie_portal_event(
+        event_type="HIE_CCDA_RECONCILE",
+        patient=display_patient,
+        summary_wire=f"Reconciled {count} item(s) [type={reconcile_type}, code={code or 'batch'}, name={name or 'batch'}]",
+        ack_msg="CLINICAL_RECONCILIATION_COMMITTED",
+        storage_target="LOCAL_FLOWSHEET_AND_MED_LIST",
+    )
+    flash = urllib.parse.quote_plus(flash_text)
+    pid_q = urllib.parse.quote_plus(str(display_patient.get("id", patient_id)))
+    return RedirectResponse(
+        url=f"/chart/referrals?patient_id={pid_q}&provider_npi={resolved_npi}&doc_source={doc_source}&flash={flash}",
+        status_code=303,
+    )
+
+
+@app.post("/api/hie/ccda/store-section")
+def api_store_ccda_section(
+    patient_id: str = Form(""),
+    mrn: str = Form(""),
+    provider_npi: str = Form(""),
+    doc_source: str = Form("combined"),
+    doc_key: str = Form("neuro_consult"),
+    section_title: str = Form("External C-CDA Section"),
+    section_type: str = Form("clinical_section"),
+    section_text: str = Form(""),
+    open_side_by_side: str = Form("0"),
+):
+    """Copies a selected C-CDA section into Clinic Encounters for side-by-side navigation."""
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id or None, mrn=mrn or None)
+    display_patient = current_patient or _enrich_patient_context({
+        "id": patient_id,
+        "mrn": mrn or "MRN298678",
+        "name": "Sterling, Eleanor",
+        "given": "Eleanor",
+        "family": "Sterling",
+        "gender": "Female",
+    })
+    pkg = get_patient_ccda_catalog(display_patient, PROJECT_ROOT / "tests" / "samples")
+    resolved_npi = provider_npi or pkg["default_provider_npi"]
+    all_docs = pkg["documents"]
+    doc_meta = next((d for d in all_docs if d["key"] == doc_key), None) or (all_docs[0] if all_docs else {})
+
+    stored_enc = store_ccda_section_as_encounter(
+        patient=display_patient,
+        doc_meta=doc_meta,
+        section_title=section_title,
+        section_type=section_type,
+        section_text=section_text,
+    )
+    _log_hie_portal_event(
+        event_type="HIE_CCDA_SECTION_STORE",
+        patient=display_patient,
+        summary_wire=(
+            f"Stored C-CDA Section '{section_title}' from {doc_meta.get('doc_id', '')} "
+            f"({doc_meta.get('facility', '')} / Ext MRN {doc_meta.get('external_mrn', '')}) -> Encounter {stored_enc['encounter_id']}"
+        ),
+        ack_msg=f"SECTION_FILED_IN_ENCOUNTERS ({stored_enc['encounter_id']})",
+        storage_target="CLINIC_ENCOUNTERS_SIDE_BY_SIDE",
+    )
+
+    pid_q = urllib.parse.quote_plus(str(display_patient.get("id", patient_id)))
+    if open_side_by_side == "1":
+        enc_q = urllib.parse.quote_plus(stored_enc["encounter_id"])
+        return RedirectResponse(
+            url=f"/chart/encounters?patient_id={pid_q}&compare_id={enc_q}",
+            status_code=303,
+        )
+
+    flash = urllib.parse.quote_plus(
+        f"Stored C-CDA section '{section_title}' as {stored_enc['encounter_id']} in Clinic Encounters."
+    )
+    return RedirectResponse(
+        url=f"/chart/referrals?patient_id={pid_q}&provider_npi={resolved_npi}&doc_source={doc_source}&flash={flash}",
+        status_code=303,
+    )
 
 
 @app.post("/api/hie/raw")
