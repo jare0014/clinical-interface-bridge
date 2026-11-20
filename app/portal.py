@@ -24,11 +24,19 @@ if str(PROJECT_ROOT) not in sys.path:
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from app.clinical_seed_data import (
+    SEED_PATIENTS,
+    ensure_seeded_in_hapi_fhir,
+    get_patient_ccda_catalog,
+    get_patient_clinic_encounters,
+    get_patient_clinical_profile,
+)
 from app.fhir_client import FHIRClient
 from app.hie_simulator import simulator
 from app.templates import (
     render_shell,
     render_chart_summary_page,
+    render_encounters_page,
     render_flowsheet_page,
     render_referrals_page,
     render_audit_page,
@@ -47,6 +55,33 @@ app = FastAPI(
 fhir_client = FHIRClient(base_url="http://127.0.0.1:8082/fhir")
 
 
+def _enrich_patient_context(patient: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Attaches seeded responsible provider, clinic facility, and clinical metadata to patient records."""
+    if not patient:
+        return None
+    enriched = dict(patient)
+    prof = get_patient_clinical_profile(enriched)
+    if prof:
+        enriched.setdefault("responsible_provider", prof["responsible_provider"])
+        enriched.setdefault("facility", prof["facility"])
+    return enriched
+
+
+def _resolve_active_patient(
+    patients: List[Dict[str, Any]],
+    patient_id: Optional[str] = None,
+    mrn: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    current_patient = None
+    if patient_id:
+        current_patient = next((p for p in patients if p["id"] == patient_id), None) or fhir_client.get_patient_by_id(patient_id)
+    elif mrn:
+        current_patient = next((p for p in patients if p["mrn"] == mrn), None) or fhir_client.get_patient_by_mrn(mrn)
+    elif patients:
+        current_patient = patients[0]
+    return _enrich_patient_context(current_patient)
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return RedirectResponse(url="/chart")
@@ -55,18 +90,7 @@ def index():
 @app.get("/chart", response_class=HTMLResponse)
 def chart_summary(patient_id: Optional[str] = None, mrn: Optional[str] = None):
     patients = fhir_client.get_patients(limit=50)
-    
-    current_patient = None
-    if patient_id:
-        current_patient = next((p for p in patients if p["id"] == patient_id), None)
-        if not current_patient:
-            current_patient = fhir_client.get_patient_by_id(patient_id)
-    elif mrn:
-        current_patient = next((p for p in patients if p["mrn"] == mrn), None)
-        if not current_patient:
-            current_patient = fhir_client.get_patient_by_mrn(mrn)
-    elif patients:
-        current_patient = patients[0]
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
 
     if not current_patient:
         body = """
@@ -98,7 +122,7 @@ def chart_summary(patient_id: Optional[str] = None, mrn: Optional[str] = None):
         mrn=current_patient.get("mrn"),
     )
     audit_trail = simulator.get_audit_trail()
-    
+
     body = render_chart_summary_page(
         patient=current_patient,
         observations=observations,
@@ -111,24 +135,71 @@ def chart_summary(patient_id: Optional[str] = None, mrn: Optional[str] = None):
         active_nav="chart",
         patients=patients,
         current_patient=current_patient,
-        docs_for_edit_count=len(observations)
+        docs_for_edit_count=len(observations),
+    )
+
+
+@app.get("/chart/encounters", response_class=HTMLResponse)
+def clinic_encounters(
+    patient_id: Optional[str] = None,
+    mrn: Optional[str] = None,
+    encounter_id: Optional[str] = None,
+    category: str = "all",
+):
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
+    display_patient = current_patient or _enrich_patient_context({
+        "id": "1000",
+        "mrn": "MRN298678",
+        "name": "Sterling, Eleanor",
+        "given": "Eleanor",
+        "family": "Sterling",
+        "dob": "1984-06-15",
+        "age": "42y",
+        "gender": "Female",
+        "phone": "555-019-8822",
+        "address": "1042 Medical Parkway, Springfield, IL 62704",
+        "lastUpdated": "",
+        "rawJson": "{}",
+    })
+
+    observations = (
+        fhir_client.get_observations(patient_mrn=current_patient.get("mrn"), patient_id=current_patient.get("id"))
+        if current_patient
+        else []
+    )
+    all_encounters = get_patient_clinic_encounters(display_patient, category="all")
+    encounters = get_patient_clinic_encounters(display_patient, category=category)
+    selected_encounter = None
+    if encounter_id:
+        selected_encounter = next((e for e in encounters if e["encounter_id"] == encounter_id), None)
+        if not selected_encounter:
+            selected_encounter = next((e for e in all_encounters if e["encounter_id"] == encounter_id), None)
+    if not selected_encounter and encounters:
+        selected_encounter = encounters[0]
+
+    body = render_encounters_page(
+        patient=display_patient,
+        encounters=encounters,
+        selected_encounter=selected_encounter,
+        category=category,
+        observations=observations,
+        total_encounter_count=len(all_encounters),
+    )
+    return render_shell(
+        title=f"Clinic Encounters: {display_patient['name']}",
+        body_content=body,
+        active_nav="encounters",
+        patients=patients,
+        current_patient=current_patient,
+        docs_for_edit_count=len(all_encounters),
     )
 
 
 @app.get("/chart/flowsheet", response_class=HTMLResponse)
 def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
     patients = fhir_client.get_patients(limit=50)
-    current_patient = None
-    if patient_id:
-        current_patient = next((p for p in patients if p["id"] == patient_id), None)
-        if not current_patient:
-            current_patient = fhir_client.get_patient_by_id(patient_id)
-    elif mrn:
-        current_patient = next((p for p in patients if p["mrn"] == mrn), None)
-        if not current_patient:
-            current_patient = fhir_client.get_patient_by_mrn(mrn)
-    elif patients:
-        current_patient = patients[0]
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
 
     if current_patient:
         fulfilled = simulator.check_and_fulfill_due_orders(
@@ -165,71 +236,15 @@ def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
         observations=observations,
         pending_orders=pending_orders,
     )
-    
+
     return render_shell(
         title=f"Flowsheet: {display_patient['name']}",
         body_content=body,
         active_nav="flowsheet",
         patients=patients,
         current_patient=current_patient,
-        docs_for_edit_count=len(observations)
+        docs_for_edit_count=len(observations),
     )
-
-
-def _bind_ccda_xml_to_patient(xml_text: str, patient: Dict[str, Any]) -> str:
-    """Rewrites synthetic C-CDA header/narrative identifiers to match the active chart patient."""
-    given = (patient.get("given") or "").strip()
-    family = (patient.get("family") or "").strip()
-    mrn = (patient.get("mrn") or "").strip()
-    if not (given and family):
-        return xml_text
-    full_name = f"{given} {family}"
-    updated = xml_text
-    if mrn:
-        updated = re.sub(
-            r'extension="(?:PT-98234|PT-44102|MRN298678|MRN105955)"',
-            f'extension="{mrn}"',
-            updated,
-        )
-    updated = re.sub(r"<given>(?:Eleanor|Jonathan|Arthur)</given>", f"<given>{given}</given>", updated)
-    updated = re.sub(r"<family>(?:Vance|Meyers|Sterling)</family>", f"<family>{family}</family>", updated)
-    updated = re.sub(
-        r"Patient (?:Eleanor Vance|Eleanor Sterling|Arthur Vance)",
-        f"Patient {full_name}",
-        updated,
-    )
-    return updated
-
-
-def _resolve_patient_ccda_paths(patient: Dict[str, Any], samples_dir: Path) -> Dict[str, Any]:
-    """Selects patient-specific C-CDA consultation and neuroimaging fixtures."""
-    pid = str(patient.get("id") or "").strip()
-    mrn = str(patient.get("mrn") or "").strip().upper()
-    family = str(patient.get("family") or "").strip().lower()
-    gender = str(patient.get("gender") or "").strip().lower()
-
-    if pid == "1002" or mrn == "MRN105955" or family == "vance" or gender.startswith("m"):
-        return {
-            "consult_path": samples_dir / "sample_epilepsy_consult_vance.xml",
-            "mri_path": samples_dir / "sample_epilepsy_mri_vance.xml",
-            "default_provider_npi": "1122334455",
-            "doc_labels": {
-                "combined": "Combined CareEverywhere Package (Epilepsy Consult + 3T Epilepsy Brain MRI)",
-                "neuro_consult": "C-CDA Consult Note Only (sample_epilepsy_consult_vance.xml)",
-                "brain_mri": "C-CDA Radiology Report Only (sample_epilepsy_mri_vance.xml)",
-            },
-        }
-
-    return {
-        "consult_path": samples_dir / "sample_ms_consult_sterling.xml",
-        "mri_path": samples_dir / "sample_ms_mri_sterling.xml",
-        "default_provider_npi": "1234567890",
-        "doc_labels": {
-            "combined": "Combined CareEverywhere Package (MS Consult Note + Brain/C-Spine MRI & MRA)",
-            "neuro_consult": "C-CDA Consult Note Only (sample_ms_consult_sterling.xml)",
-            "brain_mri": "C-CDA Radiology Report Only (sample_ms_mri_sterling.xml)",
-        },
-    }
 
 
 @app.get("/chart/referrals", response_class=HTMLResponse)
@@ -240,28 +255,22 @@ def chart_referrals(
     doc_source: str = "combined",
 ):
     patients = fhir_client.get_patients(limit=50)
-    current_patient = None
-    if patient_id:
-        current_patient = next((p for p in patients if p["id"] == patient_id), None) or fhir_client.get_patient_by_id(patient_id)
-    elif mrn:
-        current_patient = next((p for p in patients if p["mrn"] == mrn), None) or fhir_client.get_patient_by_mrn(mrn)
-    elif patients:
-        current_patient = patients[0]
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
 
-    display_patient = current_patient or {
+    display_patient = current_patient or _enrich_patient_context({
         "id": "",
-        "mrn": "PT-98234",
+        "mrn": "MRN298678",
         "name": "Sterling, Eleanor",
         "given": "Eleanor",
         "family": "Sterling",
-        "dob": "1988-04-12",
-        "age": "38y",
+        "dob": "1984-06-15",
+        "age": "42y",
         "gender": "Female",
-        "phone": "555-010-0000",
-        "address": "CareEverywhere HIE Gateway",
+        "phone": "555-019-8822",
+        "address": "1042 Medical Parkway, Springfield, IL 62704",
         "lastUpdated": "",
         "rawJson": "{}",
-    }
+    })
     observations = (
         fhir_client.get_observations(patient_mrn=current_patient.get("mrn"), patient_id=current_patient.get("id"))
         if current_patient
@@ -269,21 +278,22 @@ def chart_referrals(
     )
 
     samples_dir = PROJECT_ROOT / "tests" / "samples"
-    pkg = _resolve_patient_ccda_paths(display_patient, samples_dir)
+    pkg = get_patient_ccda_catalog(display_patient, samples_dir)
     if not provider_npi:
         provider_npi = pkg["default_provider_npi"]
-    consult_path = pkg["consult_path"]
-    mri_path = pkg["mri_path"]
     parser = CCDAParser()
+
+    all_docs = pkg["documents"]
+    if doc_source == "combined":
+        selected_items = all_docs
+    else:
+        matched = [d for d in all_docs if d["key"] == doc_source]
+        selected_items = matched or all_docs[:1]
 
     docs: List[CCDADocument] = []
     raw_chunks_xml: List[str] = []
-    if doc_source in ("combined", "neuro_consult") and consult_path.exists():
-        xml_str = _bind_ccda_xml_to_patient(consult_path.read_text(encoding="utf-8"), display_patient)
-        raw_chunks_xml.append(xml_str)
-        docs.append(parser.parse_string(xml_str))
-    if doc_source in ("combined", "brain_mri") and mri_path.exists():
-        xml_str = _bind_ccda_xml_to_patient(mri_path.read_text(encoding="utf-8"), display_patient)
+    for item in selected_items:
+        xml_str = item["xml_text"]
         raw_chunks_xml.append(xml_str)
         docs.append(parser.parse_string(xml_str))
 
@@ -294,7 +304,7 @@ def chart_referrals(
             merged_sections.extend(d.sections)
         combined_doc = CCDADocument(
             document_id=docs[0].document_id,
-            title=f"{docs[0].title} + Diagnostic Radiology",
+            title=f"{docs[0].title} (+{len(docs) - 1} External C-CDA Docs)",
             effective_time=docs[0].effective_time,
             patient_id=docs[0].patient_id,
             patient_name=docs[0].patient_name,
@@ -310,9 +320,9 @@ def chart_referrals(
         indexer.index_document(d)
 
     query_map = {
-        "1234567890": "relapsing-remitting multiple sclerosis oligoclonal bands CSF MRI contrast DMT ocrelizumab",
+        "1234567890": "relapsing-remitting multiple sclerosis NMOSD AQP4 oligoclonal bands CSF MRI contrast DMT ocrelizumab",
         "1122334455": "epilepsy seizure EEG LTM levetiracetam lamotrigine mesial temporal sclerosis MRI",
-        "9876543210": "migraine aneurysm MRA Aimovig topiramate sumatriptan propranolol",
+        "9876543210": "migraine trigeminal neuralgia aneurysm MRA Aimovig topiramate carbamazepine sumatriptan propranolol",
     }
     referral_reason = query_map.get(provider_npi, "neurology consultation MRI CSF medications")
 
@@ -335,6 +345,7 @@ def chart_referrals(
         raw_xml_preview=raw_xml_preview,
         observations=observations,
         doc_labels=pkg["doc_labels"],
+        ccda_catalog=all_docs,
     )
     return render_shell(
         title=f"C-CDA Referrals: {display_patient['name']}",

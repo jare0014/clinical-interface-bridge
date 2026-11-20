@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from app.portal import app
+from app.clinical_seed_data import SEED_PATIENTS
 from app.fhir_client import FHIRClient
 from app.hie_simulator import HIESimulator
 from app.templates import render_patient_banner
@@ -268,6 +269,60 @@ class TestAthenaPracticePortal(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("External HIE / Reference Lab (LIS) Raw MLLP Workbench", resp.text)
         self.assertIn('action="/api/hie/raw"', resp.text)
+
+    def test_clinic_encounters_page_and_multi_patient_ccda_catalog(self):
+        mock_patients = [
+            {
+                "id": p["id"],
+                "mrn": p["mrn"],
+                "name": f"{p['family']}, {p['given']}",
+                "given": p["given"],
+                "family": p["family"],
+                "dob": p["dob"],
+                "age": "40y",
+                "gender": p["gender"],
+                "phone": p["phone"],
+                "address": p["address_line"],
+                "lastUpdated": "",
+                "rawJson": "{}",
+            }
+            for p in SEED_PATIENTS.values()
+        ]
+
+        with patch("app.portal.fhir_client.get_patients", return_value=mock_patients), patch(
+            "app.portal.fhir_client.get_observations", return_value=[]
+        ):
+            # 1. Direct Clinic Encounters: Eleanor Sterling default view & specific procedure note
+            enc_sterling = self.client.get("/chart/encounters?patient_id=1000")
+            self.assertEqual(enc_sterling.status_code, 200)
+            self.assertIn("Direct Clinic EMR Encounters", enc_sterling.text)
+            self.assertIn("ENC-2026-1018", enc_sterling.text)
+            self.assertIn("116/72", enc_sterling.text)
+            self.assertIn("DocumentReference", enc_sterling.text)
+
+            # 2. Category filter & specific encounter_id for Arthur Vance
+            enc_vance = self.client.get("/chart/encounters?patient_id=1002&category=neurodiagnostics&encounter_id=ENC-2026-1015")
+            self.assertEqual(enc_vance.status_code, 200)
+            self.assertIn("72-Hour Inpatient EMU Video-EEG Final Interpretation", enc_vance.text)
+            self.assertIn("CPT 95720", enc_vance.text)
+            self.assertNotIn("ENC-2026-1104", enc_vance.text)
+
+            # 3. Newly seeded patients' C-CDA Referral catalogs & specialized external encounters
+            cases = [
+                ("pt-1003", "combined", ["Dr. Sarah Lin, MD", "PREEMPT", "4 External Documents", "Autonomic"]),
+                ("pt-1003", "autonomic_tilt", ["70-degree head-up tilt", "POTS"]),
+                ("pt-1004", "combined", ["Dr. Marcus Welch, MD", "Aquaporin-4", "Ocrevus", "C4", "T2"]),
+                ("pt-1005", "combined", ["Dr. David Evans, MD", "Juvenile Myoclonic Epilepsy", "Lamictal", "24.2"]),
+                ("pt-1006", "combined", ["Dr. Sarah Lin, MD", "Carbamazepine", "Trigeminal"]),
+                ("pt-1006", "neurosurgery_mvd", ["microvascular decompression", "3T FIESTA MRI"]),
+                ("1000", "ophtho_consult", ["Illinois Eye &amp; Ear Infirmary", "138 ms"]),
+                ("1002", "emu_discharge", ["University Hospital Phase-1 EMU", "46.8"]),
+            ]
+            for pid, src, needles in cases:
+                resp = self.client.get(f"/chart/referrals?patient_id={pid}&doc_source={src}")
+                self.assertEqual(resp.status_code, 200)
+                for needle in needles:
+                    self.assertIn(needle, resp.text, f"Missing {needle!r} for patient={pid}, doc_source={src}")
 
 
 if __name__ == "__main__":

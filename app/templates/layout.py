@@ -45,10 +45,11 @@ def render_shell(
 
       <nav class="chart-tree">
         <a class="section-head {'active' if active_nav == 'chart' else ''}" href="/chart?patient_id={current_pid}">Chart Summary</a>
+        <a class="{'active' if active_nav == 'encounters' else ''}" href="/chart/encounters?patient_id={current_pid}">Clinic Encounters &amp; Docs</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Flowsheet / Labs</a>
         <a class="{'active' if active_nav == 'referrals' else ''}" href="/chart/referrals?patient_id={current_pid}">C-CDA Referrals</a>
         <a href="javascript:void(0)" onclick="openModal('modal-transmit-lab')">Orders (CPOE)</a>
-        <a href="/chart/referrals?patient_id={current_pid}">Histories &amp; Consults</a>
+        <a href="/chart/encounters?patient_id={current_pid}">Histories &amp; Consults</a>
         <a href="/chart?patient_id={current_pid}#section-registration">Registration</a>
         <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Allergies</a>
         <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Medications</a>
@@ -58,7 +59,7 @@ def render_shell(
       </nav>
 
       <nav class="sidebar-app-tabs">
-        <a class="{'active' if active_nav in ('chart', 'flowsheet', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Chart</a>
+        <a class="{'active' if active_nav in ('chart', 'encounters', 'flowsheet', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Chart</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Transmission Audit</a>
         <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">Engineering Console</a>
       </nav>
@@ -68,7 +69,7 @@ def render_shell(
     command_bar_html = f"""
     <header class="command-ribbon">
       <div class="ribbon-tabs-bar">
-        <a class="{'active' if active_nav in ('chart', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Home</a>
+        <a class="{'active' if active_nav in ('chart', 'encounters', 'referrals') else ''}" href="/chart?patient_id={current_pid}">Home</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Orders &amp; Labs</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Exchange</a>
         <a class="{'active' if active_nav == 'engineering' else ''}" href="/engineering">System Admin</a>
@@ -84,6 +85,9 @@ def render_shell(
         <div class="ribbon-spacer"></div>
         <a class="ribbon-btn" href="/chart?patient_id={current_pid}">
           <b>▤</b>Chart Summary
+        </a>
+        <a class="ribbon-btn" href="/chart/encounters?patient_id={current_pid}">
+          <b>📄</b>Clinic Docs
         </a>
         <a class="ribbon-btn" href="/chart/flowsheet?patient_id={current_pid}">
           <b>☷</b>Flowsheet / Labs
@@ -107,7 +111,7 @@ def render_shell(
 
         <div class="patient-quick-select">
           <label style="font-size:11px; font-weight:600; color:var(--text-muted);">PATIENT:</label>
-          <select onchange="window.location.href='/chart?patient_id=' + this.value">
+          <select onchange="const p = window.location.pathname; window.location.href = (p.startsWith('/chart/') ? p : '/chart') + '?patient_id=' + this.value;">
             {patient_options}
           </select>
         </div>
@@ -399,11 +403,11 @@ def render_patient_banner(
         </div>
         <div class="banner-cell">
           <label>Responsible Provider</label>
-          <span>Dr. Marcus Welch, MD</span>
+          <span>{html.escape(str(patient.get('responsible_provider', 'Dr. Marcus Welch, MD')))}</span>
         </div>
         <div class="banner-cell">
           <label>Primary Facility</label>
-          <span>St. Jude Medical Hospital</span>
+          <span>{html.escape(str(patient.get('facility', 'St. Jude Medical Hospital')))}</span>
         </div>
       </div>
       <div style="margin-top:8px; font-size:11.5px; color:var(--text-muted);">
@@ -413,6 +417,7 @@ def render_patient_banner(
 
     <nav class="patient-subtabs">
       <a class="{'active' if active_subtab == 'summary' else ''}" href="/chart?patient_id={pid}">Chart Summary</a>
+      <a class="{'active' if active_subtab == 'encounters' else ''}" href="/chart/encounters?patient_id={pid}">Clinic Encounters &amp; Docs</a>
       <a class="{'active' if active_subtab == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={pid}">Flowsheet / Labs</a>
       <a class="{'active' if active_subtab == 'referrals' else ''}" href="/chart/referrals?patient_id={pid}">C-CDA Referrals &amp; Pre-Visit Brief</a>
       <a class="{'active' if active_subtab == 'raw' else ''}" href="javascript:void(0)" onclick="toggleRaw('raw-patient-json')">{raw_btn_label}</a>
