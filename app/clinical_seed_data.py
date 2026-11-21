@@ -251,7 +251,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
         "postalCode": "62704",
         "default_provider_npi": "1234567890",
         "responsible_provider": "Dr. Marcus Welch, MD",
-        "facility": "St. Jude Neurology — MS & Neuro-Immunology Center",
+        "facility": "St. Jude Neurology Clinic",
         "problems": [
             {"code": "G35", "name": "Multiple sclerosis, relapsing-remitting (EDSS 2.0)", "status": "Active · Ocrevus Cycle 1"},
             {"code": "H46.9", "name": "Right retrobulbar optic neuritis (post-steroid recovery)", "status": "Active"},
@@ -363,7 +363,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
         "postalCode": "62704",
         "default_provider_npi": "1122334455",
         "responsible_provider": "Dr. David Evans, MD",
-        "facility": "St. Jude Comprehensive Epilepsy & EEG Unit",
+        "facility": "St. Jude Neurology Clinic",
         "problems": [
             {"code": "G40.219", "name": "Localization-related symptomatic focal epilepsy with left MTS", "status": "Active · Intractable"},
             {"code": "N18.32", "name": "Chronic kidney disease, stage 3b (eGFR 41 mL/min, renal ASM dosing)", "status": "Active · Nephrology Co-Managed"},
@@ -474,7 +474,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
         "postalCode": "62701",
         "default_provider_npi": "9876543210",
         "responsible_provider": "Dr. Sarah Lin, MD",
-        "facility": "St. Jude Headache Medicine & Autonomic Clinic",
+        "facility": "St. Jude Neurology Clinic",
         "problems": [
             {"code": "G43.719", "name": "Chronic migraine without aura, intractable, with status migrainosus history", "status": "Active · PREEMPT + CGRP"},
             {"code": "G43.109", "name": "Migraine with visual scintillating scotoma aura", "status": "Active"},
@@ -576,7 +576,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
         "postalCode": "62704",
         "default_provider_npi": "1234567890",
         "responsible_provider": "Dr. Marcus Welch, MD",
-        "facility": "St. Jude Neurology — MS & Neuro-Immunology Center",
+        "facility": "St. Jude Neurology Clinic",
         "problems": [
             {"code": "G36.0", "name": "Neuromyelitis optica spectrum disorder (NMOSD, AQP4-IgG+ 1:1000)", "status": "Active · Post-PLEX"},
             {"code": "G37.3", "name": "Longitudinally extensive transverse myelitis (C4–T2)", "status": "Recovering"},
@@ -634,7 +634,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
                 "date": "2026-09-02 14:30",
                 "category": "neurodiagnostics",
                 "encounter_type": "Evoked Potentials (CPT 95930)",
-                "title": "Pattern-Reversal VEP & Tibial SSEP Neurophysiology Study",
+                "title": "Pattern-Reversal Visual Evoked Potential (VEP) & Tibial SSEP Study",
                 "provider": "Dr. Marcus Welch, MD",
                 "department": "Clinical Neurophysiology Lab",
                 "status": "Signed & Locked",
@@ -677,7 +677,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
         "postalCode": "62703",
         "default_provider_npi": "1122334455",
         "responsible_provider": "Dr. David Evans, MD",
-        "facility": "St. Jude Comprehensive Epilepsy & Women's Neurology",
+        "facility": "St. Jude Neurology Clinic",
         "problems": [
             {"code": "G40.B09", "name": "Juvenile myoclonic epilepsy (Janz syndrome), not intractable", "status": "Active · Well Controlled"},
             {"code": "G40.409", "name": "Generalized tonic-clonic seizures (morning sleep-deprivation trigger)", "status": "Active"},
@@ -778,7 +778,7 @@ SEED_PATIENTS: Dict[str, Dict[str, Any]] = {
         "postalCode": "62702",
         "default_provider_npi": "9876543210",
         "responsible_provider": "Dr. Sarah Lin, MD",
-        "facility": "St. Jude Headache Medicine & Cranial Neuralgia Center",
+        "facility": "St. Jude Neurology Clinic",
         "problems": [
             {"code": "G50.0", "name": "Classical right V2/V3 trigeminal neuralgia (lancinating electric shocks)", "status": "Active · MVD Evaluated"},
             {"code": "Q28.3", "name": "Right superior cerebellar artery (SCA) compression of CN V root entry zone", "status": "Active · 3T FIESTA MRI"},
@@ -1066,31 +1066,37 @@ def store_ccda_section_as_encounter(
     fac_oid = str(doc_meta.get("facility_oid") or "2.16.840.1.113883.3.441")
     facility = str(doc_meta.get("facility") or "External HIE Partner")
     author = str(doc_meta.get("author") or "External Attending")
+    dos = str(doc_meta.get("date") or "2026-11-01")
+    sec_lower = section_type.lower()
+    doc_format = "PDF / C-CDA" if ("radiology" in sec_lower or "imaging" in sec_lower or "procedure" in sec_lower) else "TXT / C-CDA"
     entry = {
         "encounter_id": enc_id,
-        "date": f"{doc_meta.get('date', '2026-11-01')} (HIE Ingest)",
+        "date": f"{dos} (HIE Ingest)",
+        "date_of_service": dos,
         "category": "external_ccda",
+        "doc_format": doc_format,
         "is_external_ccda": True,
         "external_mrn": ext_mrn,
         "facility_oid": fac_oid,
         "source_doc_id": doc_id,
         "section_title": clean_title,
         "encounter_type": f"HIE C-CDA Section ({section_type})",
-        "title": f"[HIE Copy] {clean_title} — {doc_meta.get('title', 'External C-CDA')}",
-        "provider": f"{author} ({facility})",
-        "department": f"External HIE: {facility} · Ext MRN: {ext_mrn}",
-        "status": "Imported C-CDA Copy",
+        "title": f"{clean_title} ({doc_meta.get('title', 'External C-CDA')})",
+        "facility": facility,
+        "provider": author,
+        "department": f"Ext MRN: {ext_mrn} · OID {fac_oid}",
+        "status": "Outside HIE Record",
         "chief_complaint": f"Imported from External C-CDA {doc_id} ({facility}, OID {fac_oid})",
         "vitals": {
-            "Source": "External HIE",
+            "Origin": "Outside HIE",
             "Ext MRN": ext_mrn,
             "Doc ID": doc_id,
-            "Section": section_type,
+            "Format": doc_format,
         },
         "hpi": section_text,
-        "exam_or_findings": f"Extracted C-CDA R2.1 Section: {clean_title} ({section_type}). Full narrative preserved above without redaction for authorized local chart comparison.",
+        "exam_or_findings": f"Extracted C-CDA R2.1 Section: {clean_title} ({section_type}). Full authorized narrative preserved without redaction.",
         "assessment": f"External HIE Record cross-walked via Enterprise MPI to local MRN {patient.get('mrn', '')}.",
-        "plan": provider_directive or "Filed in local Clinic Encounters for side-by-side clinical comparison and reconciliation.",
+        "plan": provider_directive or "Filed in Document & Encounter List for clinical review.",
     }
     stored_list.insert(0, entry)
     return entry
@@ -1116,6 +1122,13 @@ def get_patient_clinic_encounters(
         if category != "all" and raw_enc.get("category") != category:
             continue
         copy_enc = dict(raw_enc)
+        if not copy_enc.get("is_external_ccda"):
+            copy_enc.setdefault("facility", prof.get("facility", "St. Jude Neurology Clinic"))
+            copy_enc.setdefault("date_of_service", str(copy_enc.get("date", ""))[:10])
+            copy_enc.setdefault(
+                "doc_format",
+                "PDF" if copy_enc.get("category") in ("procedure", "neurodiagnostics") else "TXT",
+            )
         copy_enc["fhirBundleJson"] = _build_encounter_fhir_bundle(patient, raw_enc)
         items.append(copy_enc)
     return items

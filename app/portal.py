@@ -153,7 +153,6 @@ def clinic_encounters(
     patient_id: Optional[str] = None,
     mrn: Optional[str] = None,
     encounter_id: Optional[str] = None,
-    compare_id: Optional[str] = None,
     category: str = "all",
 ):
     patients = fhir_client.get_patients(limit=50)
@@ -181,20 +180,11 @@ def clinic_encounters(
     all_encounters = get_patient_clinic_encounters(display_patient, category="all")
     encounters = get_patient_clinic_encounters(display_patient, category=category)
 
-    compare_encounter = None
-    if compare_id:
-        compare_encounter = next((e for e in all_encounters if e["encounter_id"] == compare_id), None)
-
     selected_encounter = None
     if encounter_id:
         selected_encounter = next((e for e in encounters if e["encounter_id"] == encounter_id), None)
         if not selected_encounter:
             selected_encounter = next((e for e in all_encounters if e["encounter_id"] == encounter_id), None)
-    elif compare_encounter:
-        selected_encounter = next(
-            (e for e in all_encounters if e["encounter_id"] != compare_encounter["encounter_id"] and not e.get("is_external_ccda")),
-            None,
-        ) or next((e for e in all_encounters if e["encounter_id"] != compare_encounter["encounter_id"]), None)
     if not selected_encounter and encounters:
         selected_encounter = encounters[0]
 
@@ -205,8 +195,6 @@ def clinic_encounters(
         category=category,
         observations=observations,
         total_encounter_count=len(all_encounters),
-        compare_encounter=compare_encounter,
-        all_encounters=all_encounters,
     )
     return render_shell(
         title=f"Clinic Encounters: {display_patient['name']}",
@@ -811,7 +799,7 @@ def api_store_ccda_section(
     if open_side_by_side == "1":
         enc_q = urllib.parse.quote_plus(stored_enc["encounter_id"])
         return RedirectResponse(
-            url=f"/chart/encounters?patient_id={pid_q}&compare_id={enc_q}",
+            url=f"/chart/encounters?patient_id={pid_q}&encounter_id={enc_q}",
             status_code=303,
         )
 

@@ -426,9 +426,10 @@ class TestAthenaPracticePortal(unittest.TestCase):
                     follow_redirects=True,
                 )
                 self.assertEqual(sbs_resp.status_code, 200)
-                self.assertIn("Side-by-Side Clinical Document Navigation Active", sbs_resp.text)
-                self.assertIn("ENC-2026-1018", sbs_resp.text)
-                self.assertIn("[HIE Copy] Radiology Report: MRI Brain w/wo Contrast", sbs_resp.text)
+                self.assertIn("OUTSIDE HIE", sbs_resp.text)
+                self.assertIn("St. Jude Neurology Clinic", sbs_resp.text)
+                self.assertIn("OUTSIDE HIE RECORD VIEWER", sbs_resp.text)
+                self.assertIn("Radiology Report: MRI Brain w/wo Contrast", sbs_resp.text)
                 self.assertIn("Multiple Dawson fingers", sbs_resp.text)
         finally:
             reset_reconciliation_state()

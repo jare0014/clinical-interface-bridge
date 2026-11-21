@@ -419,7 +419,7 @@ def render_patient_banner(
         </div>
         <div class="banner-cell">
           <label>Primary Facility</label>
-          <span>{html.escape(str(patient.get('facility', 'St. Jude Medical Hospital')))}</span>
+          <span>{html.escape(str(patient.get('facility', 'St. Jude Neurology Clinic')))}</span>
         </div>
       </div>
       <div style="margin-top:8px; font-size:11.5px; color:var(--text-muted);">
