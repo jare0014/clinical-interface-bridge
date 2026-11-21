@@ -961,9 +961,9 @@ EXTERNAL_FACILITY_DIRECTORY: Dict[str, Dict[str, str]] = {
     "University Hospital Neuroradiology": {"prefix": "UHNR", "oid": "2.16.840.1.113883.3.441.115"},
     "University Medical Center Inpatient Neurology": {"prefix": "UMCI", "oid": "2.16.840.1.113883.3.441.116"},
     "Midwest Urology & Pelvic Health": {"prefix": "MUPH", "oid": "2.16.840.1.113883.3.441.117"},
-    "St. Jude Women's Neurology Transfer Clinic": {"prefix": "SJWN", "oid": "2.16.840.1.113883.3.441.118"},
+    "Prairie State Women's Neurology Clinic": {"prefix": "PSWN", "oid": "2.16.840.1.113883.3.441.118"},
     "Springfield Women's & MFM Pavilion": {"prefix": "SWMF", "oid": "2.16.840.1.113883.3.441.119"},
-    "St. Jude Facial Pain Transfer Clinic": {"prefix": "SJFP", "oid": "2.16.840.1.113883.3.441.120"},
+    "Capitol City Facial Pain & Spine Clinic": {"prefix": "CCFP", "oid": "2.16.840.1.113883.3.441.120"},
     "Midwest Cranial Neurosurgery Associates": {"prefix": "MCNA", "oid": "2.16.840.1.113883.3.441.121"},
     "Springfield Oral & Maxillofacial Associates": {"prefix": "SOMA", "oid": "2.16.840.1.113883.3.441.122"},
 }
@@ -1284,12 +1284,12 @@ def _extra_ccda_docs_for_profile(prof: Dict[str, Any], mrn: str, given: str, fam
                 "date": "2026-09-08",
                 "title": "Regional Headache Clinic Preventative Trial & CGRP Intake Note",
                 "facility": "Midwest Headache & Autonomic Institute",
-                "author": "Dr. Sarah Lin, MD",
+                "author": "Dr. Arthur Pendelton, MD",
                 "loinc_type": "Headache Consult",
                 "label": "External Consult · Chronic Migraine & Preventative Trial Timeline (DOC-NEURO-20260908-ML1)",
                 "xml": _build_ccda_xml(
                     "DOC-NEURO-20260908-ML1", "Chronic Migraine Specialist Referral Summary", "20260908103000",
-                    mrn, given, family, g_code, g_disp, dob, "9876543210", "Sarah", "Lin", "11488-4", "Consultation Note",
+                    mrn, given, family, g_code, g_disp, dob, "1912345678", "Arthur", "Pendelton", "11488-4", "Consultation Note",
                     consult_title="Preventative Medication Chronology",
                     consult_paragraphs=[
                         f"Patient {p_name} (34F) referred for chronic intractable migraine (24 headache days/month) complicated by POTS.",
@@ -1379,12 +1379,12 @@ def _extra_ccda_docs_for_profile(prof: Dict[str, Any], mrn: str, given: str, fam
                 "date": "2026-08-18",
                 "title": "NMOSD AQP4-IgG+ Myelitis Inpatient Consultation & CSF Workup",
                 "facility": "University Medical Center Neuro-Immunology",
-                "author": "Dr. Marcus Welch, MD",
+                "author": "Dr. Evelyn Cole, MD",
                 "loinc_type": "Neuro-Immunology Consult",
                 "label": "External Consult · NMOSD AQP4-IgG+ Workup & CSF Panel (DOC-NEURO-20260818-MT1)",
                 "xml": _build_ccda_xml(
                     "DOC-NEURO-20260818-MT1", "NMOSD Longitudinal Myelitis Specialist Note", "20260818140000",
-                    mrn, given, family, g_code, g_disp, dob, "1234567890", "Marcus", "Welch", "11488-4", "Consultation Note",
+                    mrn, given, family, g_code, g_disp, dob, "1823456789", "Evelyn", "Cole", "11488-4", "Consultation Note",
                     consult_title="AQP4-IgG+ NMOSD Diagnosis & DMT Selection",
                     consult_paragraphs=[
                         f"Patient {p_name} (58M) developed subacute T4 sensory level and paraparesis. Serum cell-based assay returned strongly positive Aquaporin-4 (AQP4) IgG 1:1000. CSF demonstrated pleocytosis (48 WBC/uL) and elevated protein (94 mg/dL) with ABSENCE of CSF oligoclonal bands, distinguishing NMOSD from MS.",
@@ -1468,13 +1468,13 @@ def _extra_ccda_docs_for_profile(prof: Dict[str, Any], mrn: str, given: str, fam
                 "doc_id": "DOC-NEURO-20261020-SA1",
                 "date": "2026-10-20",
                 "title": "JME Epilepsy Pre-Conception Cross-Taper Consult & ASM Levels",
-                "facility": "St. Jude Women's Neurology Transfer Clinic",
-                "author": "Dr. David Evans, MD",
+                "facility": "Prairie State Women's Neurology Clinic",
+                "author": "Dr. Raymond Holt, MD",
                 "loinc_type": "Epilepsy Consult",
                 "label": "External Consult · JME Valproate Washout & ASM Levels (DOC-NEURO-20261020-SA1)",
                 "xml": _build_ccda_xml(
                     "DOC-NEURO-20261020-SA1", "Juvenile Myoclonic Epilepsy Consultation", "20261020113000",
-                    mrn, given, family, g_code, g_disp, dob, "1122334455", "David", "Evans", "11488-4", "Consultation Note",
+                    mrn, given, family, g_code, g_disp, dob, "1734567890", "Raymond", "Holt", "11488-4", "Consultation Note",
                     consult_title="JME Clinical Course & ASM Transition",
                     consult_paragraphs=[
                         f"Patient {p_name} (25F) with classic adolescent-onset Juvenile Myoclonic Epilepsy (morning myoclonic jerks and rare sleep-deprivation GTCs). Last breakthrough GTC occurred 2026-05-12 during university finals.",
@@ -1561,13 +1561,13 @@ def _extra_ccda_docs_for_profile(prof: Dict[str, Any], mrn: str, given: str, fam
             "doc_id": "DOC-NEURO-20261014-RK1",
             "date": "2026-10-14",
             "title": "Cranial Neuralgia Consult — Preventative Trials & Carbamazepine Level",
-            "facility": "St. Jude Facial Pain Transfer Clinic",
-            "author": "Dr. Sarah Lin, MD",
+            "facility": "Capitol City Facial Pain & Spine Clinic",
+            "author": "Dr. Arthur Pendelton, MD",
             "loinc_type": "Facial Pain Consult",
             "label": "External Consult · Trigeminal Neuralgia & Drug Trial History (DOC-NEURO-20261014-RK1)",
             "xml": _build_ccda_xml(
                 "DOC-NEURO-20261014-RK1", "Classical Trigeminal Neuralgia Consultation", "20261014130000",
-                mrn, given, family, g_code, g_disp, dob, "9876543210", "Sarah", "Lin", "11488-4", "Consultation Note",
+                mrn, given, family, g_code, g_disp, dob, "1912345678", "Arthur", "Pendelton", "11488-4", "Consultation Note",
                 consult_title="Trigeminal Neuralgia Medication Chronology",
                 consult_paragraphs=[
                     f"Patient {p_name} (72M) referred for classic right V2/V3 lancinating facial pain refractory to prior sumatriptan and topiramate 25mg.",
@@ -1711,6 +1711,11 @@ def get_patient_ccda_catalog(patient: Dict[str, Any], samples_dir: Path) -> Dict
     if prof["mrn"] == "MRN298678":
         consult_xml = (samples_dir / "sample_ms_consult_sterling.xml").read_text(encoding="utf-8")
         mri_xml = (samples_dir / "sample_ms_mri_sterling.xml").read_text(encoding="utf-8")
+        consult_xml = (
+            consult_xml.replace('extension="1234567890"', 'extension="1823456789"')
+            .replace("<given>Marcus</given>", "<given>Evelyn</given>")
+            .replace("<family>Welch</family>", "<family>Cole</family>")
+        )
         if is_custom_patient:
             consult_xml = _bind_static_xml(consult_xml, patient)
             mri_xml = _bind_static_xml(mri_xml, patient)
@@ -1721,7 +1726,7 @@ def get_patient_ccda_catalog(patient: Dict[str, Any], samples_dir: Path) -> Dict
                 "date": "2026-10-01",
                 "title": "Comprehensive Multiple Sclerosis Consult & CSF Panel",
                 "facility": "Regional MS & Neuro-Immunology Center",
-                "author": "Dr. Marcus Welch, MD",
+                "author": "Dr. Evelyn Cole, MD",
                 "loinc_type": "Consult Note + CSF",
                 "label": "C-CDA Consult Note Only (sample_ms_consult_sterling.xml)",
                 "xml_text": consult_xml,
@@ -1741,6 +1746,11 @@ def get_patient_ccda_catalog(patient: Dict[str, Any], samples_dir: Path) -> Dict
     elif prof["mrn"] == "MRN105955":
         consult_xml = (samples_dir / "sample_epilepsy_consult_vance.xml").read_text(encoding="utf-8")
         mri_xml = (samples_dir / "sample_epilepsy_mri_vance.xml").read_text(encoding="utf-8")
+        consult_xml = (
+            consult_xml.replace('extension="1122334455"', 'extension="1734567890"')
+            .replace("<given>David</given>", "<given>Raymond</given>")
+            .replace("<family>Evans</family>", "<family>Holt</family>")
+        )
         if is_custom_patient:
             consult_xml = _bind_static_xml(consult_xml, patient)
             mri_xml = _bind_static_xml(mri_xml, patient)
@@ -1751,7 +1761,7 @@ def get_patient_ccda_catalog(patient: Dict[str, Any], samples_dir: Path) -> Dict
                 "date": "2026-11-02",
                 "title": "Comprehensive Epilepsy Consult, EEG & Renal ASM Levels",
                 "facility": "Comprehensive Epilepsy Transfer Clinic",
-                "author": "Dr. David Evans, MD",
+                "author": "Dr. Raymond Holt, MD",
                 "loinc_type": "Consult Note + EEG/ASM",
                 "label": "C-CDA Consult Note Only (sample_epilepsy_consult_vance.xml)",
                 "xml_text": consult_xml,

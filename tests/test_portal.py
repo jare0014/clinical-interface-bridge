@@ -2,10 +2,11 @@
 
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from app.portal import app
-from app.clinical_seed_data import SEED_PATIENTS, reset_reconciliation_state
+from app.clinical_seed_data import SEED_PATIENTS, get_patient_ccda_catalog, reset_reconciliation_state
 from app.fhir_client import FHIRClient
 from app.hie_simulator import HIESimulator
 from app.templates import render_patient_banner
@@ -323,6 +324,15 @@ class TestAthenaPracticePortal(unittest.TestCase):
                 self.assertEqual(resp.status_code, 200)
                 for needle in needles:
                     self.assertIn(needle, resp.text, f"Missing {needle!r} for patient={pid}, doc_source={src}")
+
+            # 4. External HIE C-CDA store must never attribute records to St. Jude or internal clinic doctors
+            samples_dir = Path(__file__).resolve().parent / "samples"
+            for prof in SEED_PATIENTS.values():
+                cat = get_patient_ccda_catalog(prof, samples_dir)
+                for doc in cat["documents"]:
+                    self.assertNotIn("st. jude", doc["facility"].lower())
+                    for internal_doc in ("Marcus Welch", "David Evans", "Sarah Lin"):
+                        self.assertNotIn(internal_doc, doc["author"])
 
     def test_hie_exchange_mpi_query_ccda_reconcile_and_side_by_side_encounter_storage(self):
         reset_reconciliation_state()
