@@ -104,6 +104,97 @@ PANEL_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             {"loinc": "2160-0", "name": "Creatinine [Mass/volume] in Serum or Plasma", "value": "0.9", "units": "mg/dL", "ref": "0.5-1.1", "flag": "N"},
         ],
     },
+    "mri_brain_3t_order": {
+        "order_kind": "imaging",
+        "panel_loinc": "24590-2",
+        "panel_name": "3T Brain MRI w/ & w/o Gadolinium (IAC / Cranial Nerve Protocol)",
+        "performing_facility": "Midwest 3T Neuro-Radiology",
+        "performing_provider": "Dr. Alan Grant, MD (Neuroradiology)",
+        "report_text": (
+            "TECHNIQUE: 3T MRI Brain w/ and w/o IV Gadolinium, 0.5mm 3D FIESTA / CISS through posterior fossa.\n"
+            "FINDINGS: Neurovascular contact at the root entry zone of the right trigeminal nerve (CN V) by a tortuous "
+            "superior cerebellar artery (SCA) loop without mass lesion. No acute infarct, hemorrhage, or demyelinating plaques.\n"
+            "IMPRESSION: Right CN V neurovascular compression by SCA loop; correlate with right V2/V3 trigeminal neuralgia."
+        ),
+        "analytes": [
+            {
+                "loinc": "24590-2",
+                "name": "3T MRI Brain IAC / CN V Protocol",
+                "value": "Right CN V neurovascular contact (SCA loop); no mass/infarct",
+                "units": "",
+                "ref": "Final Radiology Report",
+                "flag": "A",
+            }
+        ],
+    },
+    "ambulatory_eeg_order": {
+        "order_kind": "neurodiagnostics",
+        "panel_loinc": "11524-6",
+        "panel_name": "24-Hr Ambulatory Video-EEG Monitoring",
+        "performing_facility": "Midwest Neurodiagnostics & EMU Center",
+        "performing_provider": "Dr. Priya Nair, MD (Clinical Neurophysiology)",
+        "report_text": (
+            "RECORDING: 24-hour continuous 21-channel ambulatory EEG.\n"
+            "FINDINGS: Normal 9.5 Hz posterior dominant rhythm. Rare left anterior temporal (F7/T3) sharp waves during N2 sleep; "
+            "zero electrographic seizures captured during 24-hour window.\n"
+            "IMPRESSION: Interictal left temporal epileptiform discharges without clinical or electrographic seizures."
+        ),
+        "analytes": [
+            {
+                "loinc": "11524-6",
+                "name": "24-Hr Ambulatory EEG Impression",
+                "value": "Rare left temporal (F7/T3) sharp waves; 0 seizures",
+                "units": "",
+                "ref": "Final EEG Report",
+                "flag": "A",
+            }
+        ],
+    },
+    "ophtho_consult_order": {
+        "order_kind": "consult",
+        "panel_loinc": "11488-4",
+        "panel_name": "Neuro-Ophthalmology Outside Consult & OCT/VEP",
+        "performing_facility": "Illinois Eye & Ear Infirmary",
+        "performing_provider": "Dr. Claire Vance-Sato, MD (Neuro-Ophthalmology)",
+        "report_text": (
+            "CONSULTATION NOTE: Evaluated for visual acuity and optic nerve integrity.\n"
+            "EXAM / OCT / VEP: Visual acuity 20/25 OU, RNFL thickness symmetric (94 um OD, 96 um OS), "
+            "Pattern-Reversal VEP P100 latency 104 ms OU (within normal limits).\n"
+            "PLAN: Continue current neurology regimen; routine 6-month neuro-ophthalmology follow-up."
+        ),
+        "analytes": [
+            {
+                "loinc": "11488-4",
+                "name": "Neuro-Ophthalmology Consult Summary",
+                "value": "VA 20/25 OU; OCT RNFL & VEP P100 within normal limits",
+                "units": "",
+                "ref": "Consult Note",
+                "flag": "N",
+            }
+        ],
+    },
+    "neurosurgery_consult_order": {
+        "order_kind": "consult",
+        "panel_loinc": "34764-1",
+        "panel_name": "Neurosurgery MVD Evaluation Consult",
+        "performing_facility": "Midwest Cranial Neurosurgery Associates",
+        "performing_provider": "Dr. Kenneth Vance, MD (Neurosurgery)",
+        "report_text": (
+            "NEUROSURGERY CONSULTATION: Microvascular decompression (MVD) surgical candidacy evaluation.\n"
+            "ASSESSMENT: Refractory right V2/V3 trigeminal neuralgia with 3T FIESTA MRI confirming SCA contact at CN V root entry zone.\n"
+            "PLAN: Candidate for right retrosigmoid craniotomy for MVD if medical titration remains poorly tolerated; pre-op clearance discussed."
+        ),
+        "analytes": [
+            {
+                "loinc": "34764-1",
+                "name": "Neurosurgery MVD Consult Summary",
+                "value": "Candidate for right retrosigmoid MVD if refractory",
+                "units": "",
+                "ref": "Consult Note",
+                "flag": "N",
+            }
+        ],
+    },
 }
 
 
@@ -143,6 +234,7 @@ class HIESimulator:
         self.oru_port = oru_port
         self.audit_log: List[Dict[str, Any]] = []
         self.pending_orders: List[Dict[str, Any]] = []
+        self.completed_orders: List[Dict[str, Any]] = []
 
     def create_pending_lab_order(
         self,
@@ -199,6 +291,9 @@ class HIESimulator:
         )
 
         auto_fulfill_at = (time.time() + delay_seconds) if delay_seconds > 0 else None
+        order_kind = panel.get("order_kind", "lab")
+        performing_facility = panel.get("performing_facility", "Quest Diagnostics Reference Lab")
+        performing_provider = panel.get("performing_provider", "Reference Lab Pathologist")
         order_record = {
             "order_id": order_id,
             "patient_id": patient_id,
@@ -206,36 +301,123 @@ class HIESimulator:
             "first_name": first_name,
             "last_name": last_name,
             "test_type": test_type,
+            "order_kind": order_kind,
+            "test_name": panel_name,
             "panel_name": panel_name,
             "panel_loinc": panel_loinc,
             "analyte_count": analyte_count,
             "custom_analytes": dict(custom_analytes or {}),
             "order_priority": order_priority,
             "ordering_provider": ordering_provider,
+            "performing_facility": performing_facility,
+            "performing_provider": performing_provider,
             "icd10_reason": icd10_reason,
-            "created_at": datetime.datetime.now().strftime("%H:%M:%S"),
+            "status": "Pending Outside Result",
+            "attached_doc_id": f"DOC-{order_id}",
+            "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "delay_seconds": delay_seconds,
             "auto_fulfill_at": auto_fulfill_at,
         }
         self.pending_orders.insert(0, order_record)
         return order_record
 
-    def fulfill_pending_order(self, order_id: str) -> Optional[Dict[str, Any]]:
-        """Generates LIS ORU^R01 results for a queued CPOE order and transmits over MLLP Port 6662."""
+    def fulfill_pending_order(
+        self, order_id: str, route: str = "QIE Query -> HL7 ORU^R01"
+    ) -> Optional[Dict[str, Any]]:
+        """Queries QIE / Reference Lab for a pending CPOE order, attaches results, and logs the wire event."""
         idx = next((i for i, o in enumerate(self.pending_orders) if o["order_id"] == order_id), None)
         if idx is None:
             return None
         order = self.pending_orders.pop(idx)
-        return self.transmit_lab_result(
-            mrn=order["mrn"],
-            first_name=order["first_name"],
-            last_name=order["last_name"],
-            test_type=order["test_type"],
-            custom_analytes=order["custom_analytes"] or None,
-            order_priority=order["order_priority"],
-            ordering_provider=order["ordering_provider"],
-            icd10_reason=order["icd10_reason"],
-        )
+        panel = PANEL_DEFINITIONS.get(order["test_type"], PANEL_DEFINITIONS["bmp_routine"])
+        order_kind = order.get("order_kind") or panel.get("order_kind", "lab")
+
+        if order_kind == "lab":
+            tx = self.transmit_lab_result(
+                mrn=order["mrn"],
+                first_name=order["first_name"],
+                last_name=order["last_name"],
+                test_type=order["test_type"],
+                custom_analytes=order["custom_analytes"] or None,
+                order_priority=order["order_priority"],
+                ordering_provider=order["ordering_provider"],
+                icd10_reason=order["icd10_reason"],
+                order_id_override=order_id,
+            )
+            analytes = tx.get("analytes") or panel.get("analytes", [])
+            attached_results = [
+                {
+                    "loinc": a["loinc"],
+                    "label": a["name"],
+                    "value": a["value"],
+                    "unit": a["units"],
+                    "flag": a["flag"],
+                    "reference_range": a["ref"],
+                }
+                for a in analytes
+            ]
+            report_text = (
+                f"Reference Lab Report for Order #{order_id} ({order['panel_name']}).\n"
+                + "\n".join(
+                    f"- {r['label']}: {r['value']} {r['unit']} [{r['flag']}, Ref {r['reference_range']}]"
+                    for r in attached_results
+                )
+            )
+        else:
+            ctl_id = generate_control_id()
+            ts = format_hl7_timestamp()
+            report_text = str(panel.get("report_text") or f"Outside {order_kind} report for {order['panel_name']}.")
+            analytes = panel.get("analytes", [])
+            attached_results = [
+                {
+                    "loinc": a["loinc"],
+                    "label": a["name"],
+                    "value": a["value"],
+                    "unit": a["units"],
+                    "flag": a["flag"],
+                    "reference_range": a["ref"],
+                }
+                for a in analytes
+            ]
+            mdm_er7 = (
+                f"MSH|^~\\&|QIE_EXCHANGE|{order['performing_facility']}|ST_JUDE_EHR|CLINICAL_CORE|{ts}||MDM^T02^MDM_T02|{ctl_id}|P|2.5.1\r"
+                f"PID|1||{order['mrn']}^^^HOSPITAL_EMR^MR||{order['last_name']}^{order['first_name']}^^^\r"
+                f"ORC|RE|{order_id}|{order_id}||CM|||{ts}||||{order['ordering_provider']}\r"
+                f"OBR|1|{order_id}|{order_id}|{order['panel_loinc']}^{order['panel_name']}^LN|{order['order_priority']}||{ts}\r"
+                f"TXA|1|CN|TX|{ts}||{ts}|||{order['performing_provider']}|||DOC-{order_id}||||F\r"
+            )
+            tx = {
+                "id": f"TX-QIE-{ctl_id}",
+                "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "eventType": f"QIE_RESULT ({order_kind.upper()} · {order['panel_name'][:32]})",
+                "mrn": order["mrn"],
+                "patientName": f"{order['last_name']}, {order['first_name']}",
+                "sourceSystem": f"QIE -> {order['performing_facility']}",
+                "targetRouter": "AthenaPractice Order & Document Inbox",
+                "storageTarget": f"Order #{order_id} -> DOC-{order_id}",
+                "mllpPort": self.oru_port,
+                "success": True,
+                "ackCode": "AA",
+                "ackControlId": ctl_id,
+                "ackDesc": f"Attached to Order {order_id}",
+                "latencyMs": 2.4,
+                "security": "QIE_HIE_EXCHANGE (Local Dev Bridge)",
+                "rawEr7": mdm_er7,
+                "rawAck": f"MSH|^~\\&|ST_JUDE_EHR|CLINICAL_CORE|QIE_EXCHANGE|HIE|{ts}||ACK^T02|{ctl_id}|P|2.5.1\rMSA|AA|{ctl_id}|Attached to {order_id}\r",
+            }
+            self.audit_log.insert(0, tx)
+
+        completed_order = dict(order)
+        completed_order["status"] = "Result Attached"
+        completed_order["fulfillment_route"] = route
+        completed_order["fulfilled_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        completed_order["attached_results"] = attached_results
+        completed_order["attached_report"] = report_text
+        completed_order["attached_doc_id"] = f"DOC-{order_id}"
+        completed_order["tx_id"] = tx.get("id")
+        self.completed_orders.insert(0, completed_order)
+        tx["completed_order"] = completed_order
+        return tx
 
     def check_and_fulfill_due_orders(
         self, patient_id: Optional[str] = None, mrn: Optional[str] = None
@@ -274,6 +456,19 @@ class HIESimulator:
             else:
                 copy_o["remaining_seconds"] = None
             results.append(copy_o)
+        return results
+
+    def get_completed_orders(
+        self, patient_id: Optional[str] = None, mrn: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Returns fulfilled orders with attached results/documents for the specified patient."""
+        results: List[Dict[str, Any]] = []
+        for o in self.completed_orders:
+            if patient_id and o.get("patient_id") != patient_id and (not mrn or o.get("mrn") != mrn):
+                continue
+            if mrn and not patient_id and o.get("mrn") != mrn:
+                continue
+            results.append(dict(o))
         return results
 
     def transmit_adt_admission(
@@ -344,11 +539,12 @@ class HIESimulator:
         order_priority: str = "STAT",
         ordering_provider: str = "1234567890^Welch^Marcus^MD",
         icd10_reason: str = "I10^Essential Hypertension",
+        order_id_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Simulates CPOE ORM order fulfillment -> LIS ORU_R01 panel transmission over MLLP Port 6662."""
         ts = format_hl7_timestamp()
         ctl_id = generate_control_id()
-        order_id = f"ORD{random.randint(100000, 999999)}"
+        order_id = order_id_override or f"ORD{random.randint(100000, 999999)}"
 
         panel = PANEL_DEFINITIONS.get(test_type)
         if not panel:
@@ -451,6 +647,7 @@ class HIESimulator:
                 "refRange": first["ref"],
                 "note": f"{len(analytes)} analyte(s) persisted",
             },
+            "analytes": analytes,
         }
 
         self.audit_log.insert(0, tx_record)
@@ -506,6 +703,57 @@ class HIESimulator:
             "rawAck": ack_or_err if success else f"ERROR: {ack_or_err}",
         }
         self.audit_log.insert(0, tx_record)
+
+        # Path B: If an inbound HL7 ORU^R01 on Port 6662 matches a pending order by ORC-2/OBR-2 or MRN, fulfill it
+        if port == self.oru_port and success and ack_code == "AA":
+            ord_match = re.search(r"(?:^|\r)(?:ORC|OBR)\|[^|]*\|([^|\r^]+)", normalized)
+            incoming_order_id = ord_match.group(1).strip() if ord_match else ""
+            match_idx = None
+            if incoming_order_id:
+                match_idx = next(
+                    (i for i, o in enumerate(self.pending_orders) if o.get("order_id") == incoming_order_id),
+                    None,
+                )
+            if match_idx is None and mrn and mrn != "RAW-UNSPECIFIED":
+                match_idx = next(
+                    (i for i, o in enumerate(self.pending_orders) if o.get("mrn") == mrn),
+                    None,
+                )
+            if match_idx is not None:
+                matched_order = self.pending_orders.pop(match_idx)
+                parsed_results: List[Dict[str, str]] = []
+                for line in normalized.split("\r"):
+                    if line.startswith("OBX|"):
+                        parts = line.split("|")
+                        code_parts = (parts[3] if len(parts) > 3 else "").split("^")
+                        loinc = code_parts[0] if code_parts else ""
+                        label = code_parts[1] if len(code_parts) > 1 else (loinc or "HL7 Result")
+                        parsed_results.append(
+                            {
+                                "loinc": loinc,
+                                "label": label,
+                                "value": parts[5] if len(parts) > 5 else "",
+                                "unit": parts[6] if len(parts) > 6 else "",
+                                "reference_range": parts[7] if len(parts) > 7 else "",
+                                "flag": parts[8] if len(parts) > 8 and parts[8] else "N",
+                            }
+                        )
+                matched_order["status"] = "Result Attached"
+                matched_order["fulfillment_route"] = f"Inbound HL7 ORU^R01 (Port {port})"
+                matched_order["fulfilled_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                matched_order["attached_results"] = parsed_results
+                matched_order["attached_doc_id"] = f"DOC-{matched_order['order_id']}"
+                matched_order["attached_report"] = (
+                    f"Inbound HL7 ORU^R01 on Port {port} matched to Order #{matched_order['order_id']}.\n"
+                    + "\n".join(
+                        f"- {r['label']}: {r['value']} {r['unit']} [{r['flag']}]"
+                        for r in parsed_results
+                    )
+                )
+                matched_order["tx_id"] = tx_record["id"]
+                self.completed_orders.insert(0, matched_order)
+                tx_record["fulfilled_order"] = matched_order
+
         return tx_record
 
     def _send_mllp(self, port: int, hl7_payload: str) -> Tuple[bool, str]:

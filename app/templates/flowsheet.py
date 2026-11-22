@@ -71,8 +71,9 @@ def _merge_reconciled_observations(
 def render_pending_orders_panel(
     patient: Dict[str, Any],
     pending_orders: Optional[List[Dict[str, Any]]] = None,
+    next_url: str = "",
 ) -> str:
-    """Renders pending CPOE diagnostic lab orders awaiting Reference Lab (LIS) ORU^R01 fulfillment."""
+    """Renders pending CPOE orders awaiting QIE result check or inbound HL7 ORU^R01 on Port 6662."""
     if not pending_orders:
         return ""
     pid = patient.get("id", "")
@@ -86,22 +87,25 @@ def render_pending_orders_panel(
                 f"<span class='lis-countdown' data-sec='{rem}'>{rem}</span>s</span>"
             )
         else:
-            status_badge = "<span class='badge badge-mllp'>Held for Manual LIS Pull</span>"
+            status_badge = "<span class='badge badge-mllp'>Pending Outside Result (Check QIE or Receive HL7 :6662)</span>"
         prov_raw = str(order.get("ordering_provider", "")).split("^")
         prov_label = f"Dr. {prov_raw[2]} {prov_raw[1]}" if len(prov_raw) >= 3 else str(order.get("ordering_provider", ""))
+        order_kind = str(order.get("order_kind") or "lab").upper()
+        next_input = f'<input type="hidden" name="next_url" value="{html.escape(next_url)}">' if next_url else ""
         rows += f"""
         <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; background:#fffbeb; border:1px solid #fde68a; border-left:4px solid #d97706; border-radius:4px; padding:10px 12px; margin-bottom:8px;">
           <div>
             <div style="font-size:12.5px; font-weight:700; color:#92400e;">
-              &#9203; Order <code>{html.escape(str(order.get('order_id', '')))}</code> &middot; {html.escape(str(order.get('panel_name', '')))} ({html.escape(str(order.get('analyte_count', '')))} analytes)
+              &#9203; Order <code>{html.escape(str(order.get('order_id', '')))}</code> &middot; <span class="badge badge-warn">{html.escape(order_kind)}</span> {html.escape(str(order.get('panel_name', '')))}
             </div>
             <div style="font-size:11.5px; color:#78350f; margin-top:2px;">
-              Priority: <strong>{html.escape(str(order.get('order_priority', 'STAT')))}</strong> &middot; Ordered by {html.escape(prov_label)} at {html.escape(str(order.get('created_at', '')))} &middot; {status_badge}
+              Priority: <strong>{html.escape(str(order.get('order_priority', 'STAT')))}</strong> &middot; Ordered by {html.escape(prov_label)} &middot; Performing: {html.escape(str(order.get('performing_facility', 'External Reference Partner')))} &middot; {status_badge}
             </div>
           </div>
           <form method="post" action="/api/hie/orders/{html.escape(str(order.get('order_id', '')))}/fulfill" style="margin:0;">
             <input type="hidden" name="patient_id" value="{html.escape(str(pid))}">
-            <button type="submit" class="btn btn-primary" style="white-space:nowrap;">&#9889; Pull / Receive LIS Results Now (ORU^R01)</button>
+            {next_input}
+            <button type="submit" class="btn btn-primary" style="white-space:nowrap;">&#128269; Check QIE for Order Result</button>
           </form>
         </div>
         """
@@ -110,10 +114,10 @@ def render_pending_orders_panel(
     <div class="card-panel" style="border-color:#fde68a; background:#fffdf5;">
       <div class="card-title-bar">
         <div>
-          <h3 class="card-title" style="color:#92400e;">&#9203; Pending CPOE Diagnostic Lab Orders (Reference Lab LIS Queue)</h3>
-          <span style="font-size:11.5px; color:#78350f;">Ordered via <code>ORM^O01</code> &mdash; awaiting Reference Lab analyzer run &amp; inbound <code>ORU^R01</code> over MLLP Port 6662</span>
+          <h3 class="card-title" style="color:#92400e;">&#9203; Pending Orders &amp; Outside Results Queue (CPOE)</h3>
+          <span style="font-size:11.5px; color:#78350f;">Ordered via <code>ORM^O01</code> &mdash; query QIE for the patient&apos;s order result or receive inbound HL7 <code>ORU^R01</code> on Mirth Port 6662</span>
         </div>
-        <span class="badge badge-warn">{len(pending_orders)} In Progress</span>
+        <span class="badge badge-warn">{len(pending_orders)} Pending</span>
       </div>
       {rows}
     </div>
@@ -141,6 +145,112 @@ def render_pending_orders_panel(
         }}, 2000);
       }})();
     </script>
+    """
+
+
+def render_orders_page(
+    patient: Dict[str, Any],
+    pending_orders: Optional[List[Dict[str, Any]]] = None,
+    completed_orders: Optional[List[Dict[str, Any]]] = None,
+    observations: Optional[List[Dict[str, Any]]] = None,
+    flash_msg: Optional[str] = None,
+) -> str:
+    """Renders the dedicated Orders & Pending Results view showing Patient -> Order -> Attached Result linkage."""
+    observations = _merge_reconciled_observations(patient, observations or [])
+    banner = render_patient_banner(patient, active_subtab="orders", observations=observations)
+    pid = str(patient.get("id", ""))
+    pending_list = pending_orders or []
+    completed_list = completed_orders or []
+
+    flash_html = ""
+    if flash_msg:
+        flash_html = f"""
+        <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-left:4px solid #059669; border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:12px; color:#065f46;">
+          <strong>&#10003; {html.escape(flash_msg)}</strong>
+        </div>
+        """
+
+    pending_html = render_pending_orders_panel(
+        patient,
+        pending_list,
+        next_url=f"/chart/orders?patient_id={pid}",
+    )
+    if not pending_html:
+        pending_html = """
+        <div class="card-panel" style="background:#fbfcfe;">
+          <div class="card-title-bar">
+            <div>
+              <h3 class="card-title">Pending Orders &amp; Outside Results Queue (CPOE)</h3>
+              <span style="font-size:11.5px; color:var(--text-muted);">No pending outside orders. Place a lab panel, imaging study, or outside consult to track fulfillment here.</span>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Place CPOE Order</button>
+          </div>
+        </div>
+        """
+
+    completed_rows = ""
+    if completed_list:
+        for co in completed_list:
+            oid = str(co.get("order_id", ""))
+            doc_id = str(co.get("attached_doc_id") or f"DOC-{oid}")
+            kind = str(co.get("order_kind") or "lab").lower()
+            attached_results = co.get("attached_results") or []
+            res_summary = "; ".join(
+                f"{r.get('label', '')}: {r.get('value', '')} {r.get('unit', '')}".strip()
+                for r in attached_results[:3]
+            )
+            if len(attached_results) > 3:
+                res_summary += f" (+{len(attached_results) - 3} more)"
+            flowsheet_link = (
+                f'<a class="btn btn-secondary" style="padding:3px 8px; font-size:11px; text-decoration:none;" href="/chart/flowsheet?patient_id={html.escape(pid)}">&#128202; View in Flowsheet</a>'
+                if kind == "lab"
+                else ""
+            )
+            completed_rows += f"""
+            <tr>
+              <td><code>{html.escape(oid)}</code><br><span class="badge badge-normal">{html.escape(kind.upper())}</span></td>
+              <td><strong>{html.escape(str(co.get('panel_name', '')))}</strong><br><span style="font-size:11px; color:var(--text-muted);">{html.escape(str(co.get('performing_facility', '')))}</span></td>
+              <td><span class="badge badge-mllp">{html.escape(str(co.get('fulfillment_route', 'QIE Query')))}</span><br><span style="font-size:11px; color:var(--text-muted);">{html.escape(str(co.get('fulfilled_at', '')))}</span></td>
+              <td style="font-size:11.5px;">{html.escape(res_summary or str(co.get('attached_report', ''))[:120])}</td>
+              <td>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <a class="btn btn-primary" style="padding:3px 8px; font-size:11px; text-decoration:none;" href="/chart/encounters?patient_id={html.escape(pid)}&doc_id={html.escape(doc_id)}">&#128196; Source Lab/Doc Report</a>
+                  {flowsheet_link}
+                </div>
+              </td>
+            </tr>
+            """
+    else:
+        completed_rows = "<tr><td colspan='5' style='text-align:center; padding:24px; color:var(--text-muted);'>No completed outside orders yet. Click <strong>Check QIE for Order Result</strong> on a pending order or send an HL7 <code>ORU^R01</code> to Port 6662.</td></tr>"
+
+    return f"""
+    {banner}
+    {flash_html}
+    {pending_html}
+
+    <div class="card-panel">
+      <div class="card-title-bar">
+        <div>
+          <h3 class="card-title">Completed Orders &amp; Attached Outside Results (<code>Patient/{html.escape(pid)}</code> &rarr; <code>Order</code> &rarr; <code>Document + Flowsheet</code>)</h3>
+          <span style="font-size:11.5px; color:var(--text-muted);">Every fulfilled order attaches its structured result, creates a formal <code>DOC-&lt;order_id&gt;</code> report in Clinic Encounters &amp; Docs, and syncs lab analytes to Flowsheet / Labs.</span>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Place New CPOE Order</button>
+      </div>
+      <table class="clinical-table">
+        <thead>
+          <tr>
+            <th>Order ID</th>
+            <th>Orderable &amp; Performing Facility</th>
+            <th>Fulfillment Route</th>
+            <th>Attached Result Summary</th>
+            <th>Linked Chart Artifacts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {completed_rows}
+        </tbody>
+      </table>
+    </div>
     """
 
 
@@ -281,6 +391,7 @@ def render_chart_summary_page(
             else:
                 flag_badge = "<span class='badge badge-normal'>NORMAL</span>"
 
+            src_doc_id = obs.get("source_doc_id") or f"ENC-LAB-BASE-{patient.get('id', '')}"
             obs_rows += f"""
             <tr class="{'highlight-panic' if obs.get('isCritical') else ''}">
               <td><strong>{html.escape(str(obs['testName']))}</strong><br><span style="color:var(--text-muted); font-size:10.5px;">LOINC: {html.escape(str(obs['loinc']))}</span></td>
@@ -288,7 +399,7 @@ def render_chart_summary_page(
               <td>{html.escape(str(obs['refRange'] or 'N/A'))}</td>
               <td>{flag_badge}</td>
               <td>{html.escape(str(obs['effective'][:19].replace('T', ' ')))}</td>
-              <td><span class="badge badge-normal">{html.escape(str(obs['status']))}</span></td>
+              <td><a href="/chart/encounters?patient_id={html.escape(str(patient.get('id', '')))}&doc_id={html.escape(str(src_doc_id))}" style="font-size:11px; color:var(--athena-blue); font-weight:600; text-decoration:none;">&#128196; Source Lab Doc</a></td>
             </tr>
             """
     else:
@@ -409,6 +520,7 @@ def render_flowsheet_page(
                 flag_badge = "<span class='badge badge-normal'>NORMAL</span>"
 
             raw_id = f"raw-obs-{idx}"
+            src_doc_id = obs.get("source_doc_id") or f"ENC-LAB-BASE-{patient.get('id', '')}"
             rows += f"""
             <tr class="{'highlight-panic' if obs.get('isCritical') else ''}">
               <td><strong>{html.escape(str(obs['testName']))}</strong></td>
@@ -417,7 +529,7 @@ def render_flowsheet_page(
               <td>{html.escape(str(obs['refRange'] or 'N/A'))}</td>
               <td>{flag_badge}</td>
               <td>{html.escape(str(obs['effective'][:19].replace('T', ' ')))}</td>
-              <td><span class="badge badge-normal">{html.escape(str(obs['status']))}</span></td>
+              <td><a href="/chart/encounters?patient_id={html.escape(str(patient.get('id', '')))}&doc_id={html.escape(str(src_doc_id))}" style="font-size:11px; color:var(--athena-blue); font-weight:600; text-decoration:none;">&#128196; Source Lab Doc</a></td>
               <td>
                 <button type="button" class="btn btn-secondary" style="padding:2px 6px; font-size:10.5px;" onclick="toggleRaw('{raw_id}')">View FHIR JSON</button>
               </td>
@@ -813,6 +925,13 @@ def render_referrals_page(
     reconciled = reconciled_items or {"labs": [], "medications": [], "problems": []}
     stored_list = stored_ccda_encounters or []
 
+    sched_tabs_html = f"""
+    <div style="display:flex; gap:8px; margin-bottom:12px; border-bottom:1px solid var(--border-light); padding-bottom:10px;">
+      <a href="/scheduling" class="btn btn-secondary" style="text-decoration:none; font-size:12px;">&#128197; Clinic Schedule Grid &amp; 2-Business-Day QIE Sweeper</a>
+      <a href="/chart/referrals?patient_id={html.escape(pid)}" class="btn btn-primary" style="text-decoration:none; font-size:12px;">&#128450;&#65039; Patient QIE / C-CDA Referral Inspector &amp; Reconciler</a>
+    </div>
+    """
+
     flash_html = ""
     if flash_msg:
         flash_html = f"""
@@ -1113,6 +1232,7 @@ def render_referrals_page(
         """
 
     return f"""
+    {sched_tabs_html}
     {banner}
 
     <div class="card-panel">

@@ -551,6 +551,133 @@ class TestAthenaPracticePortal(unittest.TestCase):
                 self.assertIn("Request ROI-2026-1001 transitioned to &#x27;Dispatched&#x27;", adv_resp.text)
                 self.assertIn("DISCLOSURE_DISPATCHED", adv_resp.text)
 
+    def test_sidebar_hierarchy_and_navigation_cleanup(self):
+        """Verifies Chart Summary sub-links, Orders & Pending Results, Schedule/QIE 2-tab bar, and removed legacy links."""
+        chart_resp = self.client.get("/chart?patient_id=1000")
+        self.assertEqual(chart_resp.status_code, 200)
+        html_text = chart_resp.text
+        self.assertIn('class="sub-link" href="/chart?patient_id=1000#section-registration"', html_text)
+        self.assertIn('class="sub-link" href="/chart?patient_id=1000#section-alerts"', html_text)
+        self.assertIn('class="sub-link" href="/chart?patient_id=1000#section-problems"', html_text)
+        self.assertIn('class="sub-link" href="/chart?patient_id=1000#section-meds">Medications</a>', html_text)
+        self.assertIn('class="sub-link" href="/chart?patient_id=1000#section-meds">Allergies</a>', html_text)
+        self.assertIn('href="/chart/orders?patient_id=1000">Orders &amp; Pending Results</a>', html_text)
+        self.assertIn('class="sub-link " href="/chart/referrals?patient_id=1000">QIE C-CDA Referral Intake</a>', html_text)
+        self.assertNotIn("Histories &amp; Consults", html_text)
+
+        sched_resp = self.client.get("/scheduling")
+        self.assertEqual(sched_resp.status_code, 200)
+        self.assertIn("Clinic Schedule Grid &amp; 2-Business-Day QIE Sweeper", sched_resp.text)
+        self.assertIn("Patient QIE / C-CDA Referral Inspector &amp; Reconciler", sched_resp.text)
+
+        ref_resp = self.client.get("/chart/referrals?patient_id=1000")
+        self.assertEqual(ref_resp.status_code, 200)
+        self.assertIn("Clinic Schedule Grid &amp; 2-Business-Day QIE Sweeper", ref_resp.text)
+        self.assertIn("Patient QIE / C-CDA Referral Inspector &amp; Reconciler", ref_resp.text)
+
+    def test_baseline_lab_source_document_and_flowsheet_link(self):
+        """Verifies baseline Reference Lab PDF document exists and Flowsheet links to Source Lab Doc."""
+        from app.clinical_seed_data import get_patient_clinic_encounters
+
+        encs = get_patient_clinic_encounters({"id": "1000", "mrn": "MRN298678", "name": "Eleanor Sterling", "gender": "Female"})
+        self.assertTrue(len(encs) >= 2)
+        self.assertEqual(encs[0]["encounter_id"], "ENC-2026-1018")
+        self.assertEqual(encs[-1]["encounter_id"], "ENC-LAB-BASE-1000")
+
+        fs_resp = self.client.get("/chart/flowsheet?patient_id=1000")
+        self.assertEqual(fs_resp.status_code, 200)
+        self.assertIn("Source Lab Doc", fs_resp.text)
+        self.assertIn("ENC-LAB-BASE-1000", fs_resp.text)
+
+    def test_orders_workflow_place_check_qie_attach_document_and_flowsheet(self):
+        """Verifies Patient -> Order -> Check QIE -> Attached Result + Source Document + Flowsheet."""
+        from app.clinical_seed_data import STORED_CCDA_ENCOUNTERS
+        from app.hie_simulator import simulator
+
+        STORED_CCDA_ENCOUNTERS.clear()
+        simulator.pending_orders.clear()
+        simulator.completed_orders.clear()
+
+        with patch.object(simulator, "_send_mllp", return_value=(True, "MSH|^~\\&|M|H|L|R|2026||ACK|1|P|2.5.1\rMSA|AA|1|OK\r")):
+            place_resp = self.client.post(
+                "/api/hie/lab",
+                data={
+                    "patient_id": "1000",
+                    "mrn": "MRN298678",
+                    "test_type": "neuro_asm_panel",
+                    "fulfillment_mode": "manual_only",
+                },
+                follow_redirects=False,
+            )
+            self.assertEqual(place_resp.status_code, 303)
+            self.assertIn("/chart/orders?patient_id=1000", place_resp.headers["location"])
+
+            orders_page = self.client.get("/chart/orders?patient_id=1000")
+            self.assertEqual(orders_page.status_code, 200)
+            self.assertIn("Pending Outside Result", orders_page.text)
+            self.assertIn("Check QIE for Order Result", orders_page.text)
+
+            pending = simulator.get_pending_orders(patient_id="1000")
+            self.assertEqual(len(pending), 1)
+            order_id = pending[0]["order_id"]
+
+            fulfill_resp = self.client.post(
+                f"/api/hie/orders/{order_id}/fulfill",
+                data={"patient_id": "1000"},
+                follow_redirects=True,
+            )
+            self.assertEqual(fulfill_resp.status_code, 200)
+            self.assertIn(order_id, fulfill_resp.text)
+            self.assertIn("Source Lab/Doc Report", fulfill_resp.text)
+            self.assertIn("View in Flowsheet", fulfill_resp.text)
+
+            enc_resp = self.client.get(f"/chart/encounters?patient_id=1000&doc_id=DOC-{order_id}")
+            self.assertEqual(enc_resp.status_code, 200)
+            self.assertIn(f"DOC-{order_id}", enc_resp.text)
+            self.assertIn(f"Order #{order_id}", enc_resp.text)
+
+    def test_inbound_raw_hl7_oru_fulfills_matching_pending_order(self):
+        """Verifies Path B: inbound HL7 ORU^R01 on Port 6662 matches ORC-2/OBR-2 order ID and files DOC-<order_id>."""
+        from app.clinical_seed_data import STORED_CCDA_ENCOUNTERS, get_patient_clinic_encounters
+        from app.hie_simulator import simulator
+
+        STORED_CCDA_ENCOUNTERS.clear()
+        simulator.pending_orders.clear()
+        simulator.completed_orders.clear()
+
+        order = simulator.create_pending_lab_order(
+            patient_id="1000",
+            mrn="MRN298678",
+            first_name="Eleanor",
+            last_name="Sterling",
+            test_type="bmp_routine",
+            delay_seconds=0,
+        )
+        oid = order["order_id"]
+        raw_oru = (
+            f"MSH|^~\\&|EXT_LAB|QUEST|MIRTH|CLINIC|20261122120000||ORU^R01^ORU_R01|CTL99|P|2.5.1\r"
+            f"PID|1||MRN298678^^^HOSPITAL_EMR^MR||Sterling^Eleanor^^^\r"
+            f"ORC|RE|{oid}|{oid}||CM\r"
+            f"OBR|1|{oid}|{oid}|24321-2^BMP^LN\r"
+            f"OBX|1|NM|2823-3^Potassium^LN|1|4.4|mmol/L|3.5-5.1|N|||F\r"
+        )
+        with patch.object(simulator, "_send_mllp", return_value=(True, "MSH|^~\\&|M|H|L|R|2026||ACK|CTL99|P|2.5.1\rMSA|AA|CTL99|OK\r")):
+            raw_resp = self.client.post(
+                "/api/hie/raw",
+                data={"mllp_port": "6662", "raw_er7": raw_oru},
+                follow_redirects=False,
+            )
+            self.assertEqual(raw_resp.status_code, 303)
+
+        self.assertEqual(len(simulator.get_pending_orders(patient_id="1000")), 0)
+        completed = simulator.get_completed_orders(patient_id="1000")
+        self.assertEqual(len(completed), 1)
+        self.assertEqual(completed[0]["order_id"], oid)
+        self.assertIn("Inbound HL7 ORU^R01", completed[0]["fulfillment_route"])
+
+        encs = get_patient_clinic_encounters({"id": "1000", "mrn": "MRN298678", "name": "Eleanor Sterling", "gender": "Female"})
+        self.assertTrue(any(e["encounter_id"] == f"DOC-{oid}" for e in encs))
+
 
 if __name__ == "__main__":
     unittest.main()

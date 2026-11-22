@@ -10,6 +10,7 @@ import re
 import sys
 import time
 import urllib.parse
+from urllib.parse import quote_plus
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -35,6 +36,7 @@ from app.clinical_seed_data import (
     get_reconciled_chart_items,
     reconcile_ccda_item_to_chart,
     store_ccda_section_as_encounter,
+    store_order_result_as_encounter,
 )
 from app.fhir_client import FHIRClient
 from app.hie_simulator import simulator
@@ -45,6 +47,7 @@ from app.templates import (
     render_chart_summary_page,
     render_encounters_page,
     render_flowsheet_page,
+    render_orders_page,
     render_referrals_page,
     render_scheduling_page,
     render_roi_page,
@@ -257,6 +260,60 @@ def flowsheet(patient_id: Optional[str] = None, mrn: Optional[str] = None):
     )
 
 
+@app.get("/chart/orders", response_class=HTMLResponse)
+def chart_orders(
+    patient_id: Optional[str] = None,
+    mrn: Optional[str] = None,
+    flash: Optional[str] = None,
+):
+    patients = fhir_client.get_patients(limit=50)
+    current_patient = _resolve_active_patient(patients, patient_id=patient_id, mrn=mrn)
+
+    if current_patient:
+        display_patient = _enrich_patient_context(current_patient)
+        pid = display_patient["id"]
+        pmrn = display_patient["mrn"]
+        fulfilled = simulator.check_and_fulfill_due_orders(patient_id=pid, mrn=pmrn)
+        for tx in fulfilled:
+            if tx.get("completed_order"):
+                store_order_result_as_encounter(display_patient, tx["completed_order"])
+        if fulfilled:
+            time.sleep(0.8)
+        observations = fhir_client.get_observations(patient_id=pid, limit=50)
+        pending_orders = simulator.get_pending_orders(patient_id=pid, mrn=pmrn)
+        completed_orders = simulator.get_completed_orders(patient_id=pid, mrn=pmrn)
+    else:
+        observations = []
+        pending_orders = []
+        completed_orders = []
+        display_patient = {
+            "id": "",
+            "mrn": "UNASSIGNED",
+            "name": "No Active Patient Selected",
+            "dob": "—",
+            "age": "—",
+            "gender": "—",
+            "phone": "—",
+            "address": "—",
+        }
+
+    body = render_orders_page(
+        patient=display_patient,
+        pending_orders=pending_orders,
+        completed_orders=completed_orders,
+        observations=observations,
+        flash_msg=flash,
+    )
+    return render_shell(
+        title=f"Orders & Pending Results: {display_patient['name']}",
+        body_content=body,
+        active_nav="orders",
+        patients=patients,
+        current_patient=current_patient,
+        docs_for_edit_count=len(pending_orders) + len(completed_orders),
+    )
+
+
 def _run_ccda_staging_pipeline(
     display_patient: Dict[str, Any],
     provider_npi: Optional[str],
@@ -429,7 +486,7 @@ def chart_referrals(
     return render_shell(
         title=f"C-CDA Referrals: {display_patient['name']}",
         body_content=body,
-        active_nav="referrals",
+        active_nav="scheduling",
         patients=patients,
         current_patient=current_patient,
         docs_for_edit_count=len(staged["docs"]),
@@ -507,7 +564,7 @@ def api_transmit_lab(
     patient_id: str = Form(""),
     mrn: str = Form(""),
     test_type: str = Form("bmp_renal_hyperkalemia"),
-    fulfillment_mode: str = Form("delayed_8s"),
+    fulfillment_mode: str = Form("manual_only"),
     ordering_provider: str = Form("1234567890^Welch^Marcus^MD"),
     order_priority: str = Form("STAT"),
     icd10_reason: str = Form("N17.9 / E87.5^Renal & Electrolyte Monitoring"),
@@ -543,7 +600,7 @@ def api_transmit_lab(
 
     if fulfillment_mode in ("delayed_8s", "manual_only"):
         delay_seconds = 8 if fulfillment_mode == "delayed_8s" else 0
-        simulator.create_pending_lab_order(
+        order_rec = simulator.create_pending_lab_order(
             patient_id=patient_id,
             mrn=mrn,
             first_name=first_name,
@@ -554,6 +611,12 @@ def api_transmit_lab(
             ordering_provider=ordering_provider,
             icd10_reason=icd10_reason,
             delay_seconds=delay_seconds,
+        )
+        msg = quote_plus(f"Placed CPOE Order {order_rec['order_id']} ({order_rec['panel_name']}) — awaiting outside result.")
+        target_url = (
+            f"/chart/orders?patient_id={patient_id}&flash={msg}"
+            if patient_id
+            else f"/chart/orders?mrn={mrn}&flash={msg}"
         )
     else:
         simulator.transmit_lab_result(
@@ -567,18 +630,36 @@ def api_transmit_lab(
             icd10_reason=icd10_reason,
         )
         time.sleep(1.0)
+        target_url = f"/chart/flowsheet?patient_id={patient_id}" if patient_id else f"/chart/flowsheet?mrn={mrn}"
 
-    target_url = f"/chart/flowsheet?patient_id={patient_id}" if patient_id else f"/chart/flowsheet?mrn={mrn}"
     return RedirectResponse(url=target_url, status_code=303)
 
 
 @app.post("/api/hie/orders/{order_id}/fulfill")
-def api_fulfill_pending_order(order_id: str, patient_id: str = Form("")):
-    """Manually pulls/triggers Reference Lab ORU^R01 fulfillment over MLLP Port 6662."""
-    tx = simulator.fulfill_pending_order(order_id)
-    if tx:
-        time.sleep(1.0)
-    target_url = f"/chart/flowsheet?patient_id={patient_id}" if patient_id.strip() else "/chart/flowsheet"
+def api_fulfill_pending_order(
+    order_id: str,
+    patient_id: str = Form(""),
+    next_url: str = Form(""),
+):
+    """Queries QIE for a pending order's result, attaches it to the order, files a Source Document, and syncs Flowsheet."""
+    tx = simulator.fulfill_pending_order(order_id, route="QIE Query -> Attached Result")
+    completed = tx.get("completed_order") if tx else None
+    if completed:
+        pat = fhir_client.get_patient_by_id(patient_id.strip()) if patient_id.strip() else None
+        if not pat and completed.get("mrn"):
+            pat = _resolve_active_patient(fhir_client.get_patients(limit=50), mrn=completed["mrn"])
+        if pat:
+            store_order_result_as_encounter(_enrich_patient_context(pat), completed)
+        time.sleep(0.8)
+    if next_url.strip():
+        target_url = next_url.strip()
+    else:
+        msg = quote_plus(f"Attached QIE result & created Source Document DOC-{order_id} for Order {order_id}.")
+        target_url = (
+            f"/chart/orders?patient_id={patient_id}&flash={msg}"
+            if patient_id.strip()
+            else f"/chart/orders?flash={msg}"
+        )
     return RedirectResponse(url=target_url, status_code=303)
 
 
@@ -587,7 +668,13 @@ def api_poll_pending_orders(patient_id: Optional[str] = None, mrn: Optional[str]
     """Auto-fulfills any due LIS orders and reports remaining queue count to the browser poller."""
     fulfilled = simulator.check_and_fulfill_due_orders(patient_id=patient_id, mrn=mrn)
     if fulfilled:
-        time.sleep(1.0)
+        pat = fhir_client.get_patient_by_id(patient_id) if patient_id else None
+        if not pat and mrn:
+            pat = _resolve_active_patient(fhir_client.get_patients(limit=50), mrn=mrn)
+        for tx in fulfilled:
+            if pat and tx.get("completed_order"):
+                store_order_result_as_encounter(_enrich_patient_context(pat), tx["completed_order"])
+        time.sleep(0.8)
     pending = simulator.get_pending_orders(patient_id=patient_id, mrn=mrn)
     return {"pendingCount": len(pending), "justFulfilledCount": len(fulfilled)}
 
@@ -819,7 +906,16 @@ def api_transmit_raw_hl7(
 ):
     """Transmits a user-authored raw HL7 v2.5.1 ER7 message over MLLP from the HIE workbench."""
     if raw_er7.strip():
-        simulator.transmit_raw_hl7(port=mllp_port, raw_er7=raw_er7, event_label="EXTERNAL_LIS_RAW")
+        tx = simulator.transmit_raw_hl7(port=mllp_port, raw_er7=raw_er7, event_label="EXTERNAL_LIS_RAW")
+        fulfilled_ord = tx.get("fulfilled_order") if tx else None
+        if fulfilled_ord:
+            pid_ord = str(fulfilled_ord.get("patient_id") or "").strip()
+            mrn_ord = str(fulfilled_ord.get("mrn") or "").strip()
+            pat = fhir_client.get_patient_by_id(pid_ord) if pid_ord else None
+            if not pat and mrn_ord:
+                pat = _resolve_active_patient(fhir_client.get_patients(limit=50), mrn=mrn_ord)
+            if pat:
+                store_order_result_as_encounter(_enrich_patient_context(pat), fulfilled_ord)
         time.sleep(0.8)
     return RedirectResponse(url="/hie/audit", status_code=303)
 

@@ -160,6 +160,10 @@ def render_scheduling_page(
         draft_rows_html = "<tr><td colspan='7' style='text-align:center; padding:24px; color:var(--text-muted);'>No staged pre-visit drafts yet. Click <strong>Run 2-Business-Day QIE Pre-Visit Sweeper</strong> above to pull external C-CDAs for upcoming new consults.</td></tr>"
 
     return f"""
+    <div style="display:flex; gap:8px; margin-bottom:12px; border-bottom:1px solid var(--border-light); padding-bottom:10px;">
+      <a href="/scheduling" class="btn btn-primary" style="text-decoration:none; font-size:12px;">&#128197; Clinic Schedule Grid &amp; 2-Business-Day QIE Sweeper</a>
+      <a href="/chart/referrals" class="btn btn-secondary" style="text-decoration:none; font-size:12px;">&#128450;&#65039; Patient QIE / C-CDA Referral Inspector &amp; Reconciler</a>
+    </div>
     {flash_html}
     <div class="card-panel">
       <div class="card-title-bar">

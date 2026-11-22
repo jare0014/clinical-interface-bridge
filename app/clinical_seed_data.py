@@ -1102,6 +1102,129 @@ def store_ccda_section_as_encounter(
     return entry
 
 
+def store_order_result_as_encounter(
+    patient: Dict[str, Any],
+    order: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Creates a formal Source Lab / Diagnostic Document in Clinic Encounters linked to an order."""
+    key = _patient_store_key(patient)
+    stored_list = STORED_CCDA_ENCOUNTERS.setdefault(key, [])
+
+    order_id = str(order.get("order_id") or "ORD-UNKNOWN")
+    doc_id = str(order.get("attached_doc_id") or f"DOC-{order_id}")
+    existing = next(
+        (e for e in stored_list if e.get("encounter_id") == doc_id or e.get("order_id") == order_id),
+        None,
+    )
+    if existing:
+        return existing
+
+    order_kind = str(order.get("order_kind") or "lab")
+    test_name = str(order.get("test_name") or order.get("test_type") or "Outside Order Result")
+    facility = str(order.get("performing_facility") or "External Reference Partner")
+    author = str(order.get("performing_provider") or order.get("ordering_provider") or "External Attending")
+    dos = str(order.get("fulfilled_at") or order.get("created_at") or "2026-11-22")[:10]
+    route = str(order.get("fulfillment_route") or "QIE Query")
+    results = order.get("attached_results") or []
+
+    results_lines: List[str] = []
+    for r in results:
+        label = r.get("label") or r.get("name") or r.get("code") or "Result"
+        val = r.get("value", "")
+        unit = r.get("unit", "")
+        flag = r.get("flag") or "N"
+        ref = r.get("reference_range") or ""
+        unit_str = f" {unit}" if unit else ""
+        ref_str = f", Ref {ref}" if ref else ""
+        results_lines.append(f"- {label}: {val}{unit_str} [{flag}{ref_str}]")
+
+    doc_format = "PDF / HL7" if order_kind == "lab" else "PDF / HIE"
+    category = "lab_report" if order_kind == "lab" else "external_ccda"
+    report_body = str(order.get("attached_report") or f"Result report for {test_name} (Order #{order_id}).")
+
+    entry = {
+        "encounter_id": doc_id,
+        "order_id": order_id,
+        "source_doc_id": doc_id,
+        "date": f"{dos} (Order {order_id})",
+        "date_of_service": dos,
+        "category": category,
+        "doc_format": doc_format,
+        "is_external_ccda": True,
+        "external_mrn": str(order.get("mrn") or patient.get("mrn") or ""),
+        "facility_oid": "2.16.840.1.113883.3.441.900",
+        "encounter_type": "Outside Lab Report" if order_kind == "lab" else f"Outside {order_kind.title()} Report",
+        "title": f"{test_name} — Order #{order_id} Result",
+        "facility": facility,
+        "provider": author,
+        "department": f"Order #{order_id} · {route}",
+        "status": "Attached to Order",
+        "chief_complaint": f"Result attached to Order #{order_id} ({test_name}) via {route}.",
+        "vitals": {
+            "Origin": "Outside HIE",
+            "Order ID": order_id,
+            "Route": route,
+            "Format": doc_format,
+        },
+        "hpi": report_body,
+        "exam_or_findings": "\n".join(results_lines) if results_lines else report_body,
+        "assessment": f"Attached to Order #{order_id} on Patient/{patient.get('id', '')} (MRN {patient.get('mrn', '')}).",
+        "plan": (
+            "Discrete lab values synced to Flowsheet / Labs."
+            if order_kind == "lab"
+            else "Outside diagnostic/consult report filed for clinician review."
+        ),
+    }
+    stored_list.insert(0, entry)
+    return entry
+
+
+def get_baseline_lab_source_encounter(patient: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Returns the baseline Reference Lab Chemistry & Therapeutic Drug Report (PDF) for a patient."""
+    if not patient or not (patient.get("id") or "").strip():
+        return None
+    prof = get_patient_clinical_profile(patient)
+    if not prof:
+        gender = str(patient.get("gender") or "").strip().lower()
+        prof = SEED_PATIENTS["MRN105955"] if gender.startswith("m") else SEED_PATIENTS["MRN298678"]
+
+    pid = str(patient.get("id") or "pt").strip()
+    enc_id = f"ENC-LAB-BASE-{pid}"
+    mrn = str(patient.get("mrn") or prof.get("mrn") or "")
+    attending = prof.get("attending") or "Dr. Marcus Welch, MD"
+
+    return {
+        "encounter_id": enc_id,
+        "source_doc_id": enc_id,
+        "date": "2026-10-18",
+        "date_of_service": "2026-10-18",
+        "category": "lab_report",
+        "doc_format": "PDF",
+        "is_external_ccda": True,
+        "external_mrn": f"QST-{mrn}",
+        "facility_oid": "2.16.840.1.113883.3.441.800",
+        "encounter_type": "Reference Lab Chemistry & Therapeutic Drug Report",
+        "title": "Reference Lab Chemistry & Therapeutic Drug Report (Baseline)",
+        "facility": "Quest Diagnostics Reference Lab",
+        "provider": f"{attending} (Ordering)",
+        "department": "Reference Chemistry & TDM",
+        "status": "Final Lab Report",
+        "chief_complaint": "Source PDF report backing baseline Flowsheet / Labs observations.",
+        "vitals": {
+            "Origin": "Reference Lab",
+            "Doc ID": enc_id,
+            "Format": "PDF",
+        },
+        "hpi": (
+            f"Baseline Reference Lab Chemistry, Hematology, and Therapeutic Drug Monitoring report "
+            f"for {patient.get('name', 'Patient')} (MRN {mrn})."
+        ),
+        "exam_or_findings": "All baseline discrete chemistry, renal, and antiepileptic drug levels verified and synced to Flowsheet / Labs.",
+        "assessment": f"Source document ({enc_id}) linked to baseline Flowsheet / Labs entries.",
+        "plan": "Reference baseline for longitudinal neurology and metabolic trending.",
+    }
+
+
 def get_patient_clinic_encounters(
     patient: Optional[Dict[str, Any]],
     category: str = "all",
@@ -1116,6 +1239,9 @@ def get_patient_clinic_encounters(
 
     key = _patient_store_key(patient)
     combined_raw = list(STORED_CCDA_ENCOUNTERS.get(key, [])) + list(prof.get("clinic_encounters", []))
+    baseline_lab_doc = get_baseline_lab_source_encounter(patient)
+    if baseline_lab_doc:
+        combined_raw.append(baseline_lab_doc)
 
     items: List[Dict[str, Any]] = []
     for raw_enc in combined_raw:

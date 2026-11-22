@@ -18,6 +18,7 @@ from app.templates.flowsheet import (
     render_chart_summary_page,
     render_encounters_page,
     render_flowsheet_page,
+    render_orders_page,
     render_referrals_page,
 )
 from app.templates.audit import (
@@ -34,6 +35,7 @@ __all__ = [
     "render_chart_summary_page",
     "render_encounters_page",
     "render_flowsheet_page",
+    "render_orders_page",
     "render_referrals_page",
     "render_scheduling_page",
     "render_roi_page",

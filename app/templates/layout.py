@@ -45,18 +45,17 @@ def render_shell(
 
       <nav class="chart-tree">
         <a class="section-head {'active' if active_nav == 'chart' else ''}" href="/chart?patient_id={current_pid}">Chart Summary</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-registration">Registration</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-alerts">Clinical Alerts</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-problems">Problem List</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Medications</a>
+        <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Allergies</a>
         <a class="{'active' if active_nav == 'encounters' else ''}" href="/chart/encounters?patient_id={current_pid}">Clinic Encounters &amp; Docs</a>
         <a class="{'active' if active_nav == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={current_pid}">Flowsheet / Labs</a>
-        <a class="{'active' if active_nav == 'referrals' else ''}" href="/chart/referrals?patient_id={current_pid}">C-CDA Referrals</a>
+        <a class="{'active' if active_nav == 'orders' else ''}" href="/chart/orders?patient_id={current_pid}">Orders &amp; Pending Results</a>
         <a class="{'active' if active_nav == 'scheduling' else ''}" href="/scheduling">Schedule &amp; QIE Prep</a>
+        <a class="sub-link {'active' if active_nav == 'referrals' else ''}" href="/chart/referrals?patient_id={current_pid}">QIE C-CDA Referral Intake</a>
         <a class="{'active' if active_nav == 'roi' else ''}" href="/roi">HIM ROI &amp; Subpoenas</a>
-        <a href="javascript:void(0)" onclick="openModal('modal-transmit-lab')">Orders (CPOE)</a>
-        <a href="/chart/encounters?patient_id={current_pid}">Histories &amp; Consults</a>
-        <a href="/chart?patient_id={current_pid}#section-registration">Registration</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Allergies</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}#section-meds">Medications</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}#section-problems">Problem List</a>
-        <a class="sub-link" href="/chart?patient_id={current_pid}#section-alerts">Clinical Alerts</a>
         <a class="{'active' if active_nav == 'audit' else ''}" href="/hie/audit">HIE Wire Audit</a>
       </nav>
 
@@ -231,19 +230,29 @@ def render_shell(
               </div>
             </div>
             <div class="form-group">
-              <label>Orderable LOINC Panel &amp; LIS Return Scenario</label>
+              <label>Orderable Lab Panel, Diagnostic Imaging, or Outside Consult</label>
               <select name="test_type">
-                <option value="bmp_renal_hyperkalemia">Basic Metabolic Panel (BMP · 7 Analytes) — LIS Return: Acute Renal / Critical K+ 6.9 HH</option>
-                <option value="bmp_routine">Basic Metabolic Panel (BMP · 8 Analytes) — LIS Return: Normal Outpatient Baseline</option>
-                <option value="cmp_metabolic">Comprehensive Metabolic Panel (CMP · 7 Analytes) — LIS Return: Hyperglycemia (Glu 214 H)</option>
-                <option value="neuro_asm_panel">Neurology ASM &amp; Electrolyte Panel (5 Analytes) — LIS Return: Therapeutic Keppra/Depakote</option>
+                <optgroup label="Reference Lab Panels (HL7 ORU^R01 + Flowsheet + Source Lab Doc)">
+                  <option value="bmp_renal_hyperkalemia">Basic Metabolic Panel (BMP · 7 Analytes) — Acute Renal / Critical K+ 6.9 HH</option>
+                  <option value="bmp_routine">Basic Metabolic Panel (BMP · 8 Analytes) — Normal Outpatient Baseline</option>
+                  <option value="cmp_metabolic">Comprehensive Metabolic Panel (CMP · 7 Analytes) — Hyperglycemia (Glu 214 H)</option>
+                  <option value="neuro_asm_panel">Neurology ASM &amp; Electrolyte Panel (5 Analytes) — Therapeutic Keppra/Depakote</option>
+                </optgroup>
+                <optgroup label="Outside Diagnostic Imaging &amp; Neurodiagnostics (QIE Document)">
+                  <option value="mri_brain_3t_order">3T Brain MRI w/ &amp; w/o Gadolinium (IAC / CN V Protocol)</option>
+                  <option value="ambulatory_eeg_order">24-Hr Ambulatory Video-EEG Monitoring</option>
+                </optgroup>
+                <optgroup label="Outside Specialty Consults (QIE Consult Note)">
+                  <option value="ophtho_consult_order">Neuro-Ophthalmology Outside Consult &amp; OCT/VEP</option>
+                  <option value="neurosurgery_consult_order">Neurosurgery MVD Evaluation Consult</option>
+                </optgroup>
               </select>
             </div>
             <div class="form-group">
-              <label>LIS Result Fulfillment Mode</label>
+              <label>Outside Result Fulfillment Mode</label>
               <select name="fulfillment_mode">
-                <option value="delayed_8s">Queue Order at LIS (Auto-push ORU^R01 after ~8s turnaround or Manual Pull)</option>
-                <option value="manual_only">Hold Order in LIS Queue Until Manual &apos;Pull Results from LIS&apos; Click</option>
+                <option value="manual_only">Hold as Pending Outside Result (Check QIE for Order Result or Receive HL7 :6662)</option>
+                <option value="delayed_8s">Queue Order at LIS (Auto-push ORU^R01 after ~8s turnaround or Check QIE)</option>
                 <option value="immediate">Immediate Synchronous LIS Return</option>
               </select>
             </div>
@@ -273,7 +282,7 @@ def render_shell(
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="closeModal('modal-transmit-lab')">Cancel</button>
-            <button type="submit" class="btn btn-primary">Sign CPOE Order &amp; Receive LIS Panel (MLLP :6662)</button>
+            <button type="submit" class="btn btn-primary">Sign &amp; Place CPOE Order</button>
           </div>
         </form>"""
     else:
@@ -431,7 +440,7 @@ def render_patient_banner(
       <a class="{'active' if active_subtab == 'summary' else ''}" href="/chart?patient_id={pid}">Chart Summary</a>
       <a class="{'active' if active_subtab == 'encounters' else ''}" href="/chart/encounters?patient_id={pid}">Clinic Encounters &amp; Docs</a>
       <a class="{'active' if active_subtab == 'flowsheet' else ''}" href="/chart/flowsheet?patient_id={pid}">Flowsheet / Labs</a>
-      <a class="{'active' if active_subtab == 'referrals' else ''}" href="/chart/referrals?patient_id={pid}">C-CDA Referrals &amp; Pre-Visit Brief</a>
+      <a class="{'active' if active_subtab == 'orders' else ''}" href="/chart/orders?patient_id={pid}">Orders &amp; Pending Results</a>
       <a class="{'active' if active_subtab == 'raw' else ''}" href="javascript:void(0)" onclick="toggleRaw('raw-patient-json')">{raw_btn_label}</a>
     </nav>
 
