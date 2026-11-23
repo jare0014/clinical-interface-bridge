@@ -183,7 +183,7 @@ def render_orders_page(
               <h3 class="card-title">Pending Orders &amp; Outside Results Queue (CPOE)</h3>
               <span style="font-size:11.5px; color:var(--text-muted);">No pending outside orders. Place a lab panel, imaging study, or outside consult to track fulfillment here.</span>
             </div>
-            <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Place CPOE Order</button>
+            <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Create Order</button>
           </div>
         </div>
         """
@@ -234,7 +234,7 @@ def render_orders_page(
           <h3 class="card-title">Completed Orders &amp; Attached Outside Results (<code>Patient/{html.escape(pid)}</code> &rarr; <code>Order</code> &rarr; <code>Document + Flowsheet</code>)</h3>
           <span style="font-size:11.5px; color:var(--text-muted);">Every fulfilled order attaches its structured result, creates a formal <code>DOC-&lt;order_id&gt;</code> report in Clinic Encounters &amp; Docs, and syncs lab analytes to Flowsheet / Labs.</span>
         </div>
-        <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Place New CPOE Order</button>
+        <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Create Order</button>
       </div>
       <table class="clinical-table">
         <thead>
@@ -403,7 +403,7 @@ def render_chart_summary_page(
             </tr>
             """
     else:
-        obs_rows = "<tr><td colspan='6' style='text-align:center; padding:20px; color:var(--text-muted);'>No lab observations recorded yet for this patient. Click 'Order Lab Panel (CPOE)' above to place an order for LIS fulfillment.</td></tr>"
+        obs_rows = "<tr><td colspan='6' style='text-align:center; padding:20px; color:var(--text-muted);'>No lab observations recorded yet for this patient. Click 'Create Order (CPOE)' above to place an order for LIS fulfillment.</td></tr>"
 
     return f"""
     {banner}
@@ -541,13 +541,13 @@ def render_flowsheet_page(
             </tr>
             """
     else:
-        rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No lab observations recorded for this patient. Click 'Order Lab Panel (CPOE)' in the top command ribbon to place an order or use HIE Wire Audit to inject an external LIS ORU feed.</td></tr>"
+        rows = "<tr><td colspan='8' style='text-align:center; padding:30px; color:var(--text-muted);'>No lab observations recorded for this patient. Click 'Create Order (CPOE)' in the top command ribbon to place an order or use HIE Wire Audit to inject an external LIS ORU feed.</td></tr>"
 
     has_active_patient = bool(patient.get("id")) and patient.get("mrn") not in (None, "", "UNASSIGNED")
     transmit_btn = (
-        '<button type="button" class="btn btn-primary" onclick="openModal(\'modal-transmit-lab\')">+ Order Lab Panel (CPOE)</button>'
+        '<button type="button" class="btn btn-primary" onclick="openModal(\'modal-transmit-lab\')">+ Create Order (CPOE)</button>'
         if has_active_patient
-        else '<button type="button" class="btn btn-secondary" disabled title="Admit or select a patient first">+ Order Lab Panel (CPOE)</button>'
+        else '<button type="button" class="btn btn-secondary" disabled title="Admit or select a patient first">+ Create Order (CPOE)</button>'
     )
 
     return f"""

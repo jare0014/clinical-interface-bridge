@@ -27,7 +27,8 @@ class TestAthenaPracticePortal(unittest.TestCase):
     def test_chart_summary_page(self):
         resp = self.client.get("/chart")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("AthenaPractice", resp.text)
+        self.assertIn("St. Jude EHR", resp.text)
+        self.assertNotIn("AthenaPractice", resp.text)
         self.assertIn("Chart Summary", resp.text)
         self.assertIn("MRN", resp.text)
 
@@ -48,7 +49,7 @@ class TestAthenaPracticePortal(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("Engineering Console", resp.text)
         self.assertIn("HAPI FHIR R4", resp.text)
-        self.assertIn("NextGen Mirth Connect", resp.text)
+        self.assertIn("Mirth Connect", resp.text)
 
     def test_fhir_client_normalization(self):
         client = FHIRClient(base_url="http://localhost:8082/fhir")
@@ -157,15 +158,17 @@ class TestAthenaPracticePortal(unittest.TestCase):
         ):
             sterling_consult = self.client.get("/chart/referrals?patient_id=1000&doc_source=neuro_consult")
             self.assertEqual(sterling_consult.status_code, 200)
-            self.assertIn("Oligoclonal Bands in CSF", sterling_consult.text)
-            self.assertIn("Ocrevus", sterling_consult.text)
-            self.assertNotIn("3D Time-of-Flight MRA", sterling_consult.text)
+            consult_main = sterling_consult.text.split('<div id="modal-transmit-lab"')[0]
+            self.assertIn("Oligoclonal Bands in CSF", consult_main)
+            self.assertIn("Ocrevus", consult_main)
+            self.assertNotIn("3D Time-of-Flight MRA", consult_main)
 
             sterling_mri = self.client.get("/chart/referrals?patient_id=1000&doc_source=brain_mri")
             self.assertEqual(sterling_mri.status_code, 200)
-            self.assertIn("Dawson", sterling_mri.text)
-            self.assertIn("3D Time-of-Flight MRA", sterling_mri.text)
-            self.assertNotIn("Oligoclonal Bands in CSF", sterling_mri.text)
+            mri_main = sterling_mri.text.split('<div id="modal-transmit-lab"')[0]
+            self.assertIn("Dawson", mri_main)
+            self.assertIn("3D Time-of-Flight MRA", mri_main)
+            self.assertNotIn("Oligoclonal Bands in CSF", mri_main)
 
             vance_combined = self.client.get("/chart/referrals?patient_id=1002&doc_source=combined")
             self.assertEqual(vance_combined.status_code, 200)
@@ -635,6 +638,30 @@ class TestAthenaPracticePortal(unittest.TestCase):
             self.assertEqual(enc_resp.status_code, 200)
             self.assertIn(f"DOC-{order_id}", enc_resp.text)
             self.assertIn(f"Order #{order_id}", enc_resp.text)
+
+            # Verify non-lab neurology orders (DaTscan + Neurosurgery Consult) can also be placed & fulfilled
+            for non_lab_type in ("datscan_spect_order", "neurosurgery_consult_order"):
+                nl_place = self.client.post(
+                    "/api/hie/lab",
+                    data={
+                        "patient_id": "1000",
+                        "mrn": "MRN298678",
+                        "test_type": non_lab_type,
+                        "fulfillment_mode": "manual_only",
+                    },
+                    follow_redirects=False,
+                )
+                self.assertEqual(nl_place.status_code, 303)
+                nl_pending = simulator.get_pending_orders(patient_id="1000")
+                nl_oid = nl_pending[0]["order_id"]
+                nl_fulfill = self.client.post(
+                    f"/api/hie/orders/{nl_oid}/fulfill",
+                    data={"patient_id": "1000"},
+                    follow_redirects=True,
+                )
+                self.assertEqual(nl_fulfill.status_code, 200)
+                self.assertIn(nl_oid, nl_fulfill.text)
+                self.assertIn("Source Lab/Doc Report", nl_fulfill.text)
 
     def test_inbound_raw_hl7_oru_fulfills_matching_pending_order(self):
         """Verifies Path B: inbound HL7 ORU^R01 on Port 6662 matches ORC-2/OBR-2 order ID and files DOC-<order_id>."""

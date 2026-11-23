@@ -70,7 +70,8 @@ class TestModularTemplates(unittest.TestCase):
         html = resp.body.decode("utf-8")
         self.assertIn("Test Shell · Clinical Integration Bridge", html)
         self.assertIn("Test Content", html)
-        self.assertIn("Documents for Edit (3)", html)
+        self.assertIn("Clinical Orders (CPOE)", html)
+        self.assertIn("+ Create Order", html)
         self.assertIn("Doe, John (MRN: MRN001)", html)
 
     def test_render_patient_banner(self):

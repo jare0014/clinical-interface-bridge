@@ -161,7 +161,7 @@ def render_roi_page(
         <div>
           <h2 class="card-title" style="font-size:16px;">HIM Release of Information (ROI) &amp; Subpoena Engine (SQLite WAL)</h2>
           <span style="font-size:11.5px; color:var(--text-muted);">
-            Minnesota Statute &sect; 144.292 30-day / 15-day statutory deadline countdown, Subd. 6 &amp; HIPAA $6.50 fee calculation, Noran Clinic profile overrides, and immutable disclosure audit log
+            Minnesota Statute &sect; 144.292 30-day / 15-day statutory deadline countdown, Subd. 6 &amp; HIPAA $6.50 fee calculation, clinic flat-fee policy overrides, and immutable disclosure audit log
           </span>
         </div>
         <button type="button" class="btn btn-primary" onclick="toggleRaw('new-roi-form')">+ Log New ROI / Subpoena Request</button>
@@ -234,7 +234,7 @@ def render_roi_page(
               <label>Fee Schedule Profile</label>
               <select name="workplace_profile">
                 <option value="STATUTORY">STATUTORY (MN § 144.292 Max)</option>
-                <option value="NORAN">NORAN (Clinic Flat-Fee Policy)</option>
+                <option value="NORAN">St. Jude Clinic Flat-Fee Policy</option>
               </select>
             </div>
           </div>

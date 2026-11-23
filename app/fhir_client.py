@@ -36,7 +36,7 @@ class FHIRClient:
             url,
             headers={
                 "Accept": "application/fhir+json, application/json",
-                "User-Agent": "AthenaPractice-MockHIE/1.0",
+                "User-Agent": "ClinicalInterfaceBridge-HIE/1.0",
                 "Cache-Control": "no-cache",
             }
         )

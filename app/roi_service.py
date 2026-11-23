@@ -1,6 +1,6 @@
 """HIM Release of Information (ROI) & Subpoena Portal Service.
 
-Connects the unified :8086 AthenaPractice portal to the SQLite WAL ROI engine
+Connects the unified :8086 St. Jude Clinical Portal to the SQLite WAL ROI engine
 (scripts/roi/) for Minnesota Statute § 144.292 deadlines, Subd. 6 & Noran Clinic
 fee schedules, pipeline status transitions, and HIPAA disclosure audit logging.
 """
@@ -305,7 +305,7 @@ class ROIPortalService:
                     request_id=request_id,
                     actor="him_portal_operator",
                     tracking_number=f"ROI-TX-{request_id[-4:]}",
-                    notes="Dispatched via AthenaPractice HIM Portal",
+                    notes="Dispatched via St. Jude HIM Portal",
                 )
             else:
                 update_request_status(

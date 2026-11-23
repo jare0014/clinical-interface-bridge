@@ -59,7 +59,7 @@ from scripts.local_vector_indexer import LocalVectorIndexer
 from scripts.provider_filter import ProviderFilterEngine
 
 app = FastAPI(
-    title="AthenaPractice Clinical Portal & Mock HIE",
+    title="St. Jude Clinical Portal & HIE Bridge",
     description="Physician and Practice Staff Interface for Clinical Interface Bridge",
     version="1.0.0"
 )

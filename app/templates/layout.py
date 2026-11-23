@@ -34,13 +34,13 @@ def render_shell(
     sidebar_html = f"""
     <aside class="athena-sidebar">
       <div class="sidebar-header">
-        <span>AthenaPractice</span>
+        <span>St. Jude EHR</span>
         <span class="collapse-icon">&laquo;</span>
       </div>
       
       <div class="sidebar-box">
-        <strong>Documents for Edit ({docs_for_edit_count})</strong>
-        <button type="button" class="btn-small" onclick="openModal('modal-transmit-lab')">+ Order Lab Panel (CPOE)</button>
+        <strong>Clinical Orders (CPOE)</strong>
+        <button type="button" class="btn-small" onclick="openModal('modal-transmit-lab')">+ Create Order</button>
       </div>
 
       <nav class="chart-tree">
@@ -85,7 +85,7 @@ def render_shell(
           <b>➕</b>Admit Patient (ADT)
         </button>
         <button type="button" class="ribbon-btn alert" onclick="openModal('modal-transmit-lab')">
-          <b>📋</b>Order Lab Panel (CPOE)
+          <b>📋</b>Create Order (CPOE)
         </button>
         <div class="ribbon-spacer"></div>
         <a class="ribbon-btn" href="/chart?patient_id={current_pid}">
@@ -194,7 +194,7 @@ def render_shell(
           <input type="hidden" name="mrn" value="{current_mrn}">
           <div class="modal-body">
             <p style="color:var(--text-muted); margin-top:0;">
-              Places a signed clinician CPOE order (<code>ORM^O01</code>) and simulates Reference Lab (LIS) fulfillment returning a multi-analyte <code>ORU^R01</code> result panel over MLLP <code>localhost:6662</code> through Mirth Connect to HAPI FHIR JPA.
+              Places a signed clinical order (<code>ORM^O01</code>) for reference lab panels, neuroimaging (<code>3T MRI</code>, <code>DaTscan</code>, <code>MRA</code>), neurodiagnostics (<code>EEG</code>, <code>EMG/NCS</code>), or outside specialty consults (<code>Neurosurgery</code>, <code>Neuro-Ophthalmology</code>).
             </p>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
               <div class="form-group">
@@ -237,14 +237,18 @@ def render_shell(
                   <option value="bmp_routine">Basic Metabolic Panel (BMP · 8 Analytes) — Normal Outpatient Baseline</option>
                   <option value="cmp_metabolic">Comprehensive Metabolic Panel (CMP · 7 Analytes) — Hyperglycemia (Glu 214 H)</option>
                   <option value="neuro_asm_panel">Neurology ASM &amp; Electrolyte Panel (5 Analytes) — Therapeutic Keppra/Depakote</option>
+                  <option value="csf_ms_oligoclonal_panel">CSF Multiple Sclerosis &amp; Oligoclonal Bands Panel (4 Analytes)</option>
                 </optgroup>
                 <optgroup label="Outside Diagnostic Imaging &amp; Neurodiagnostics (QIE Document)">
+                  <option value="datscan_spect_order">Ioflupane I-123 Dopamine Transporter SPECT (DaTscan)</option>
                   <option value="mri_brain_3t_order">3T Brain MRI w/ &amp; w/o Gadolinium (IAC / CN V Protocol)</option>
+                  <option value="mra_head_neck_order">3D Time-of-Flight MRA Head &amp; Neck</option>
                   <option value="ambulatory_eeg_order">24-Hr Ambulatory Video-EEG Monitoring</option>
+                  <option value="emg_ncs_order">Electromyography &amp; Nerve Conduction Study (EMG / NCS)</option>
                 </optgroup>
                 <optgroup label="Outside Specialty Consults (QIE Consult Note)">
-                  <option value="ophtho_consult_order">Neuro-Ophthalmology Outside Consult &amp; OCT/VEP</option>
                   <option value="neurosurgery_consult_order">Neurosurgery MVD Evaluation Consult</option>
+                  <option value="ophtho_consult_order">Neuro-Ophthalmology Outside Consult &amp; OCT/VEP</option>
                 </optgroup>
               </select>
             </div>
@@ -282,7 +286,7 @@ def render_shell(
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="closeModal('modal-transmit-lab')">Cancel</button>
-            <button type="submit" class="btn btn-primary">Sign &amp; Place CPOE Order</button>
+            <button type="submit" class="btn btn-primary">Sign &amp; Create Order</button>
           </div>
         </form>"""
     else:
@@ -304,7 +308,7 @@ def render_shell(
     <div id="modal-transmit-lab" class="modal-overlay">
       <div class="modal-content">
         <div class="modal-header">
-          <span>CPOE Diagnostic Lab Order Entry (ORM^O01 &rarr; Reference Lab LIS Fulfillment)</span>
+          <span>Create Clinical Order (Labs, Imaging, DaTscan, Neurodiagnostics &amp; Consults)</span>
           <button class="close-btn" onclick="closeModal('modal-transmit-lab')">&times;</button>
         </div>
         {lab_modal_body}

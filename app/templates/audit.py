@@ -99,7 +99,7 @@ def render_audit_page(audit_trail: List[Dict[str, Any]], sample_mrn: str = "MRN1
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn btn-secondary" onclick="openModal('modal-admit-patient')">+ Admit (ADT A01)</button>
-          <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Order Lab Panel (CPOE)</button>
+          <button type="button" class="btn btn-primary" onclick="openModal('modal-transmit-lab')">+ Create Order (CPOE)</button>
         </div>
       </div>
 
@@ -154,7 +154,7 @@ def render_engineering_page(health: Dict[str, Any], patient_count: int, observat
 
         <div style="background:#f8fbfe; border:1px solid #c9d8e5; border-radius:4px; padding:14px;">
           <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Integration Engine</div>
-          <div style="font-size:16px; font-weight:700; color:var(--athena-navy); margin:4px 0;">NextGen Mirth Connect</div>
+          <div style="font-size:16px; font-weight:700; color:var(--athena-navy); margin:4px 0;">Mirth Connect</div>
           <div style="margin-bottom:8px;"><span class="badge badge-normal">ONLINE (4.5.2)</span></div>
           <div style="font-size:11.5px; line-height:1.6;">
             <div><strong>Admin Web:</strong> <code>https://localhost:8443</code></div>
@@ -176,7 +176,7 @@ def render_engineering_page(health: Dict[str, Any], patient_count: int, observat
             <div><strong>HL7 Framing:</strong> <code>MLLP v1 (0x0B/0x1C/0x0D)</code></div>
             <div><strong>LOINC Normalization:</strong> <code>2823-3 / 2345-7</code></div>
             <div><strong>On-Prem Vector Store:</strong> <code>Zero Cloud Egress (localhost)</code></div>
-            <div><strong>EHR UI Standard:</strong> <code>AthenaPractice Desktop</code></div>
+            <div><strong>EHR UI Standard:</strong> <code>St. Jude Clinical Desktop</code></div>
           </div>
           <div style="margin-top:10px;">
             <a href="/hie/audit" class="btn btn-primary" style="font-size:11px;">View Wire Audit Trail &raquo;</a>

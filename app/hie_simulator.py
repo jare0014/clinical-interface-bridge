@@ -195,6 +195,85 @@ PANEL_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             }
         ],
     },
+    "csf_ms_oligoclonal_panel": {
+        "order_kind": "lab",
+        "panel_loinc": "11068-4",
+        "panel_name": "CSF Multiple Sclerosis & Oligoclonal Bands Panel (4 Analytes)",
+        "performing_facility": "Midwest Regional Reference Lab",
+        "performing_provider": "Reference Lab Neuroimmunology",
+        "analytes": [
+            {"loinc": "11068-4", "name": "CSF Oligoclonal Bands (Isoelectric Focusing)", "value": "4 CSF-restricted bands (Positive)", "units": "", "ref": "0-1 bands", "flag": "A"},
+            {"loinc": "14118-4", "name": "CSF IgG Index", "value": "0.94", "units": "ratio", "ref": "0.30-0.70", "flag": "H"},
+            {"loinc": "2880-3", "name": "CSF Protein Total", "value": "54", "units": "mg/dL", "ref": "15-45", "flag": "H"},
+            {"loinc": "2342-4", "name": "CSF Glucose", "value": "62", "units": "mg/dL", "ref": "40-70", "flag": "N"},
+        ],
+    },
+    "datscan_spect_order": {
+        "order_kind": "imaging",
+        "panel_loinc": "79103-8",
+        "panel_name": "Ioflupane I-123 Dopamine Transporter SPECT (DaTscan)",
+        "performing_facility": "Midwest Nuclear Medicine & Molecular Neuroimaging",
+        "performing_provider": "Dr. Alan Grant, MD (Nuclear Radiology)",
+        "report_text": (
+            "TECHNIQUE: Ioflupane I-123 (DaTscan) brain SPECT tomography acquired 4 hours post-IV injection.\n"
+            "FINDINGS: Asymmetric reduced radiotracer uptake in the bilateral putamen (left worse than right) with comma-to-period transition; caudate nuclei uptake relatively preserved.\n"
+            "IMPRESSION: Abnormal DaTscan consistent with nigrostriatal dopaminergic deficit (supports Parkinsonian syndrome over essential tremor)."
+        ),
+        "analytes": [
+            {
+                "loinc": "79103-8",
+                "name": "DaTscan Striatal Ioflupane I-123 SPECT",
+                "value": "Asymmetric reduced putaminal uptake (L < R); positive nigrostriatal deficit",
+                "units": "",
+                "ref": "Symmetric comma-shaped striatal uptake",
+                "flag": "A",
+            }
+        ],
+    },
+    "mra_head_neck_order": {
+        "order_kind": "imaging",
+        "panel_loinc": "24556-3",
+        "panel_name": "3D Time-of-Flight MRA Head & Neck",
+        "performing_facility": "Midwest 3T Neuro-Radiology",
+        "performing_provider": "Dr. Alan Grant, MD (Neuroradiology)",
+        "report_text": (
+            "TECHNIQUE: 3D Time-of-Flight MRA of the intracranial Circle of Willis and cervical carotids.\n"
+            "FINDINGS: Patent internal carotid, basilar, and cerebral arteries without aneurysm, dissection, or hemodynamically significant stenosis.\n"
+            "IMPRESSION: Normal MRA Head and Neck."
+        ),
+        "analytes": [
+            {
+                "loinc": "24556-3",
+                "name": "MRA Head & Neck Impression",
+                "value": "Patent Circle of Willis and cervical vessels; no aneurysm or stenosis",
+                "units": "",
+                "ref": "Normal MRA",
+                "flag": "N",
+            }
+        ],
+    },
+    "emg_ncs_order": {
+        "order_kind": "neurodiagnostics",
+        "panel_loinc": "11525-3",
+        "panel_name": "Electromyography & Nerve Conduction Study (EMG / NCS)",
+        "performing_facility": "Midwest Neurodiagnostics & EMU Center",
+        "performing_provider": "Dr. Priya Nair, MD (Clinical Neurophysiology)",
+        "report_text": (
+            "STUDY: Bilateral upper/lower extremity motor and sensory nerve conduction studies and concentric needle EMG.\n"
+            "FINDINGS: Normal distal latencies, amplitudes, and conduction velocities; no active denervation or myopathic motor unit potentials.\n"
+            "IMPRESSION: Electrodiagnostically normal EMG/NCS."
+        ),
+        "analytes": [
+            {
+                "loinc": "11525-3",
+                "name": "EMG / Nerve Conduction Study Impression",
+                "value": "Normal motor/sensory conduction and needle EMG",
+                "units": "",
+                "ref": "Normal EMG/NCS",
+                "flag": "N",
+            }
+        ],
+    },
 }
 
 
@@ -275,7 +354,7 @@ class HIESimulator:
                 "eventType": f"ORM_O01 ({short_panel})",
                 "mrn": mrn,
                 "patientName": f"{last_name}, {first_name}",
-                "sourceSystem": f"AthenaPractice CPOE ({ordering_provider.split('^')[1] if '^' in ordering_provider else 'Provider'})",
+                "sourceSystem": f"St. Jude EHR CPOE ({ordering_provider.split('^')[1] if '^' in ordering_provider else 'Provider'})",
                 "targetRouter": "Reference Lab LIS Order Queue",
                 "storageTarget": f"Pending Fulfillment ({analyte_count} analytes)",
                 "mllpPort": self.oru_port,
@@ -292,7 +371,7 @@ class HIESimulator:
 
         auto_fulfill_at = (time.time() + delay_seconds) if delay_seconds > 0 else None
         order_kind = panel.get("order_kind", "lab")
-        performing_facility = panel.get("performing_facility", "Quest Diagnostics Reference Lab")
+        performing_facility = panel.get("performing_facility", "Midwest Regional Reference Lab")
         performing_provider = panel.get("performing_provider", "Reference Lab Pathologist")
         order_record = {
             "order_id": order_id,
@@ -393,7 +472,7 @@ class HIESimulator:
                 "mrn": order["mrn"],
                 "patientName": f"{order['last_name']}, {order['first_name']}",
                 "sourceSystem": f"QIE -> {order['performing_facility']}",
-                "targetRouter": "AthenaPractice Order & Document Inbox",
+                "targetRouter": "St. Jude Order & Document Inbox",
                 "storageTarget": f"Order #{order_id} -> DOC-{order_id}",
                 "mllpPort": self.oru_port,
                 "success": True,
@@ -513,7 +592,7 @@ class HIESimulator:
             "mrn": mrn,
             "patientName": f"{last_name}, {first_name}",
             "sourceSystem": "EPIC_EMR (St. Jude Medical)",
-            "targetRouter": "NextGen Mirth Connect Router",
+            "targetRouter": "Mirth Connect Router",
             "storageTarget": "HAPI FHIR JPA (Patient Resource)",
             "mllpPort": self.adt_port,
             "success": success and ack_code == "AA",
@@ -627,7 +706,7 @@ class HIESimulator:
             "mrn": mrn,
             "patientName": f"{last_name}, {first_name}",
             "sourceSystem": f"LAB_INSTRUMENT_DX -> CPOE Order {order_id} ({order_priority})",
-            "targetRouter": "NextGen Mirth Connect Router",
+            "targetRouter": "Mirth Connect Router",
             "storageTarget": f"HAPI FHIR JPA ({len(analytes)} Observation Resource(s))",
             "mllpPort": self.oru_port,
             "success": all_ok and ack_code == "AA",
@@ -690,7 +769,7 @@ class HIESimulator:
             "mrn": mrn,
             "patientName": patient_name,
             "sourceSystem": "External LIS / HIE Wire Workbench",
-            "targetRouter": "NextGen Mirth Connect Router",
+            "targetRouter": "Mirth Connect Router",
             "storageTarget": storage_note,
             "mllpPort": port,
             "success": success and ack_code == "AA",
