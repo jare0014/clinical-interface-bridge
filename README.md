@@ -60,7 +60,7 @@ flowchart TD
 
     subgraph Ops ["Outpatient API & HIM Compliance Modules"]
         ATHENA["athenaOne Preview REST Client\n(scripts/athena_ops/)\nOAuth 2.0 + Booked Referral Audit"]
-        ROI["MN § 144.292 SQLite WAL ROI Engine\n(scripts/roi/ & scripts/roi_db.py)\n30d/15d Deadlines + Subd. 6 Fees"]
+        ROI["ROI Request & Deadline Tracker\n(scripts/roi/ & scripts/roi_db.py)\n30d/15d Deadlines + Subd. 6 Fees"]
     end
 
     EHR -->|MLLP 0x0B..0x1C0D| M1 --> T1 --> D1 --> HAPI
@@ -100,8 +100,8 @@ flowchart TD
 4. **2-Business-Day Clinic Scheduling & QIE C-CDA Pre-Visit Sweeper (`/scheduling`, [`app/scheduling_workflow.py`](app/scheduling_workflow.py), [`scripts/athena_ops/`](scripts/athena_ops/__init__.py))**:
    - Filters upcoming clinic schedules 2 business days ahead to scheduled `NEW CONSULT` appointments (excluding follow-ups and cancellations), runs the PIX/PDQ + QIE external C-CDA patient-walk through `CCDAParser` + `LocalVectorIndexer` + `ProviderFilterEngine`, and stages idempotent `Outside records - pre-visit` drafts into `medical-records-review`.
    - Includes the OAuth 2.0 Client Credentials adapter for athenahealth athenaOne Preview REST Sandbox (`195900`) and unindexed referral document tracking (`scripts/athena_ops/`).
-5. **Minnesota Statute § 144.292 Release of Information (ROI) & Subpoena Engine (`/roi`, [`scripts/roi/`](scripts/roi/__init__.py), [`scripts/roi_db.py`](scripts/roi_db.py))**:
-   - Concurrent **SQLite WAL** schema (`patients`, `requestors`, `roi_requests`, `disclosures_audit_log`) with foreign-key enforcement, 30-day / 15-day statutory deadline urgency tiers (`OVERDUE`, `CRITICAL`, `WARNING`, `NORMAL`), Minn. Stat. § 144.292 Subd. 6 & HIPAA $6.50 electronic fee engine, mandatory $0.00 public assistance / continuing-care waivers, configurable clinic fee schedule overrides with statutory ceiling compliance guard, and full `/roi` portal pipeline management.
+5. **Minnesota Statute § 144.292 ROI Request & Deadline Tracker (`/roi`, [`scripts/roi/`](scripts/roi/__init__.py), [`scripts/roi_db.py`](scripts/roi_db.py))**:
+   - Concurrent **SQLite WAL** schema (`patients`, `requestors`, `roi_requests`, `disclosures_audit_log`) with foreign-key enforcement, 30-day / 15-day statutory deadline urgency tiers (`OVERDUE`, `CRITICAL`, `WARNING`, `NORMAL`), Minn. Stat. § 144.292 Subd. 6 & HIPAA $6.50 electronic fee calculations, mandatory $0.00 public assistance / continuing-care waivers, configurable clinic fee schedule overrides with statutory ceiling compliance guard, and full `/roi` portal pipeline management.
 
 ---
 
@@ -125,7 +125,7 @@ docker compose up -d
 ## 🧪 Automated Testing & Verification
 
 ### 1. Offline Unit, Mock Socket, C-CDA, Vector Firewall, Templates, Portal, Scheduling & ROI Suite (84/84 Passing)
-Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, `urllib.parse.urlparse` loopback firewall rejection, modular clinical EHR templates, FastAPI portal/orders/PIX-PDQ endpoints, 2-business-day QIE pre-visit sweeping, athenaOne sandbox OAuth/intake clients, and Minn. Stat. § 144.292 SQLite WAL ROI engine):
+Runs entirely offline using synthetic fixtures (validates MLLP framing, ACK parsing, multi-threaded mock MLLP TCP socket exchange, C-CDA XML extraction, provider subspecialty staging briefs, `urllib.parse.urlparse` loopback firewall rejection, modular clinical EHR templates, FastAPI portal/orders/PIX-PDQ endpoints, 2-business-day QIE pre-visit sweeping, athenaOne sandbox OAuth/intake clients, and the Minn. Stat. § 144.292 SQLite ROI request and day-counter tracker):
 
 ```bash
 uv run pytest -v
