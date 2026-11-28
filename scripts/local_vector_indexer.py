@@ -39,7 +39,7 @@ class LocalVectorIndexer:
         ollama_url: str = "http://localhost:11434",
         model_name: str = "qwen2.5-coder:7b"
     ):
-        # Strict firewall check (CIB-EGRESS-20261004): validate parsed scheme & exact loopback hostname
+        # Strict firewall check: validate parsed scheme & exact loopback hostname
         parsed = urllib.parse.urlparse(ollama_url)
         host = (parsed.hostname or "").lower()
         if parsed.scheme not in ("http", "https") or host not in ("localhost", "127.0.0.1", "::1"):

@@ -73,14 +73,14 @@ flowchart TD
 
 1. **Containerized MLLP-to-FHIR R4 Channels (`channels/`, `scripts/DeployBridgeChannels.java`)**:
    - Frames HL7 v2.5.1 messages with RFC-compliant MLLP control bytes (`<VT> 0x0B`, `<FS> 0x1C`, `<CR> 0x0D`) on TCP ports `6661` (ADT) and `6662` (ORU).
-   - **Live Integration Hardening (`CIB-LIVE-20261014` & `CIB-PORTAL-20261015`)**:
+   - **Live Integration Hardening**:
      - Resolved Java RFC 2396 hostname underscore rejection in Docker bridge networking by routing Mirth HTTP dispatchers to `http://hapi-fhir:8080/fhir`.
      - Enabled Velocity variable interpolation (`regenerateTemplate=true`) on Mirth HTTP senders so `${fhirPatientJson}` and `${fhirObservationJson}` payloads serialize cleanly.
      - Added an in-engine `ER7Serializer` fallback inside [`hl7_adt_to_fhir_patient.js`](scripts/transformers/hl7_adt_to_fhir_patient.js) and [`hl7_oru_to_fhir_observation.js`](scripts/transformers/hl7_oru_to_fhir_observation.js) when Donkey evaluates `msg` as `<HL7Message><undefined/></HL7Message>`.
      - Fixed Rhino E4X `XMLList` iteration (`obxList.length()` vs `typeof obxList.length === 'function'` returning `'xml'`) so multi-segment `OBX` lab panels commit to HAPI FHIR JPA.
 2. **Inbound C-CDA XML Parser, Loopback-Only Vector Store & Specialty Filter (`scripts/`)**:
    - [`ccda_parser.py`](scripts/ccda_parser.py): Pure-Python `xml.etree.ElementTree` parser extracting patient demographics, narrative sections, LOINC lab results, and RxNorm medications from C-CDA XML documents.
-   - [`local_vector_indexer.py`](scripts/local_vector_indexer.py): SQLite-backed semantic chunker supporting local Ollama embeddings with a deterministic 128-dim TF-IDF cosine-similarity fallback when Ollama is offline. Enforces strict `urllib.parse.urlparse` scheme (`http`/`https`) and loopback hostname (`localhost`, `127.0.0.1`, `::1`) validation (`CIB-EGRESS-20261004`), rejecting lookalike domains such as `http://localhost.example.invalid:11434`.
+   - [`local_vector_indexer.py`](scripts/local_vector_indexer.py): SQLite-backed semantic chunker supporting local Ollama embeddings with a deterministic 128-dim TF-IDF cosine-similarity fallback when Ollama is offline. Enforces strict `urllib.parse.urlparse` scheme (`http`/`https`) and loopback hostname (`localhost`, `127.0.0.1`, `::1`) validation, rejecting lookalike domains such as `http://localhost.example.invalid:11434`.
    - [`provider_filter.py`](scripts/provider_filter.py) & [`provider_preferences.yaml`](config/provider_preferences.yaml): Deterministic pre-visit brief generator tailored to neurology subspecialties:
      - *Multiple Sclerosis (Dr. Marcus Welch)*: Extracts CSF Oligoclonal Bands (`18282-4`), IgG Index (`18283-2`), CSF WBC (`26477-0`), and Brain/Spine MRI modalities.
      - *Headache Medicine (Dr. Sarah Lin)*: Extracts CGRP mAb (`Aimovig`) and triptan history plus neuroimaging.
@@ -89,12 +89,12 @@ flowchart TD
    - FastAPI clinical desktop ([`app/portal.py`](app/portal.py), [`app/fhir_client.py`](app/fhir_client.py), [`app/hie_simulator.py`](app/hie_simulator.py), [`app/clinical_seed_data.py`](app/clinical_seed_data.py)) featuring a 6-patient synthetic neurology catalog, 26 native clinic encounters, 26 external C-CDA R2.1 documents, a demographic banner, LOINC lab flowsheet with panic-value callouts (`HH`/`LL`/`HU`), and a 1-click MLLP HIE Wire Simulator logging raw MLLP frames and synchronous `MSA|AA` ACKs.
    - **Order-to-Result Workflow (`/chart/orders`)**: Supports `Patient -> Order -> Attached Result` tracking across neurology lab panels (`BMP`, `CMP`, `ASM`, `CSF MS & Oligoclonal Bands`), imaging (`3T Brain MRI`, `DaTscan SPECT`, `MRA Head & Neck`), neurodiagnostics (`Video-EEG`, `EMG/NCS`), and outside specialty consults—fulfilling either via MLLP `ORU^R01` (`:6662`) or QIE document attachment (`DOC-<order_id>`).
    - **Enterprise MPI (PIX/PDQ) & C-CDA Reconciliation (`/chart/referrals`, `/chart/encounters`)**: Discovers external partner C-CDAs via MPI crosswalk, supports side-by-side encounter filing, and performs append-only allergy/medication/problem reconciliation.
-   - Resolves both HAPI FHIR logical references (`Patient/{id}`) and conditional enterprise MRN identifiers (`urn:oid:enterprise.hospital.mrn|{mrn}`) in `get_observations()`, and renders the flowsheet cleanly even when HAPI FHIR is offline (`CIB-FLOWSHEET-20261018`).
+   - Resolves both HAPI FHIR logical references (`Patient/{id}`) and conditional enterprise MRN identifiers (`urn:oid:enterprise.hospital.mrn|{mrn}`) in `get_observations()`, and renders the flowsheet cleanly even when HAPI FHIR is offline.
 4. **2-Business-Day Clinic Scheduling & QIE C-CDA Pre-Visit Sweeper (`/scheduling`, [`app/scheduling_workflow.py`](app/scheduling_workflow.py), [`scripts/athena_ops/`](scripts/athena_ops/__init__.py))**:
    - Filters upcoming clinic schedules 2 business days ahead to scheduled `NEW CONSULT` appointments (excluding follow-ups and cancellations), runs the PIX/PDQ + QIE external C-CDA patient-walk through `CCDAParser` + `LocalVectorIndexer` + `ProviderFilterEngine`, and stages idempotent `Outside records - pre-visit` drafts into `medical-records-review`.
    - Includes the OAuth 2.0 Client Credentials adapter for athenahealth athenaOne Preview REST Sandbox (`195900`) and unindexed referral document tracking (`scripts/athena_ops/`).
 5. **Minnesota Statute § 144.292 Release of Information (ROI) & Subpoena Engine (`/roi`, [`scripts/roi/`](scripts/roi/__init__.py), [`scripts/roi_db.py`](scripts/roi_db.py))**:
-   - Concurrent **SQLite WAL** schema (`patients`, `requestors`, `roi_requests`, `disclosures_audit_log`) with foreign-key enforcement, 30-day / 15-day statutory deadline urgency tiers (`OVERDUE`, `CRITICAL`, `WARNING`, `NORMAL`), Minn. Stat. § 144.292 Subd. 6 & HIPAA $6.50 electronic fee engine, mandatory $0.00 public assistance / continuing-care waivers, clinic flat-fee policy overrides (`NORAN` profile) with statutory ceiling compliance guard, and full `/roi` portal pipeline management.
+   - Concurrent **SQLite WAL** schema (`patients`, `requestors`, `roi_requests`, `disclosures_audit_log`) with foreign-key enforcement, 30-day / 15-day statutory deadline urgency tiers (`OVERDUE`, `CRITICAL`, `WARNING`, `NORMAL`), Minn. Stat. § 144.292 Subd. 6 & HIPAA $6.50 electronic fee engine, mandatory $0.00 public assistance / continuing-care waivers, clinic flat-fee policy overrides (`ST_JUDE_CLINIC` profile) with statutory ceiling compliance guard, and full `/roi` portal pipeline management.
 
 ---
 
@@ -138,15 +138,6 @@ uv run python tests/test_mllp_client.py --host localhost --adt-port 6661 --oru-p
 
 ---
 
-## 📚 Documentation & Specifications
-
-- **[Technical Interview Walkthrough](Docs/Clinical%20Interface%20Bridge%20Technical%20Interview%20Walkthrough.md)**: Deep dive into MLLP byte framing, synchronous `ACK`/`NACK` handshakes, Mirth Rhino/E4X & `ER7Serializer` debugging, and LOINC/UCUM normalization.
-- **[Search Engine Architecture: TF-IDF vs. AI vs. Hybrid](Docs/Search%20Engine%20-%20TF-IDF%20vs%20AI%20vs%20Hybrid.md)**: Comprehensive architectural analysis and benchmark tables comparing lexical search, dense AI embeddings, subword typo resilience, LASA drug hazards, and loopback egress security (`CIB-EGRESS-20261004`).
-- **[Epic API Process & Token Architecture](Docs/Epic%20API%20Process%20&%20Token%20Architecture.md)**: Reference specification for EpicCare Link session models, SMART on FHIR OAuth 2.0 authorization code flows, Refresh Token Rotation (RTR), and RBAC scopes.
-- **[athenaPractice v25 Workflow Automation Pipeline Architecture](Docs/athenaPractice%20v25%20Workflow%20Automation%20Pipeline%20Architecture.md)**: Tiered deterministic/local-AI orchestration spec for C-CDA ingress labeling, per-provider reconciliation, and append-only audit guardrails.
-
----
-
 ## 📁 Repository Structure
 
 ```text
@@ -171,7 +162,7 @@ clinical-interface-bridge/
 ├── config/
 │   ├── provider_preferences.yaml   # Neurology subspecialty LOINC/Med/Imaging rules
 │   └── roi_fee_schedules.json      # Clinic flat-fee & statutory ROI fee schedule overrides
-├── Docs/                           # Architecture, interview walkthroughs & demo assets
+├── Docs/                           # Demo assets
 │   └── assets/                     # Demo walkthrough video (clinical_interface_bridge_demo.mp4)
 ├── scripts/
 │   ├── athena_ops/                 # athenaOne Preview REST Sandbox (195900) OAuth & intake

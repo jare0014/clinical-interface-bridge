@@ -110,7 +110,7 @@ def calculate_mn_statutory_fees(
 
     Supports dual-mode billing and statutory ceiling compliance:
     - STATUTORY: Minnesota Statute § 144.292 Subd. 6 legal maximum fee ceilings.
-    - Workplace Overrides (e.g. NORAN): Clinic-specific fee schedules (e.g., 100% complimentary
+    - Workplace Overrides (e.g. ST_JUDE_CLINIC): Clinic-specific fee schedules (e.g., 100% complimentary
       patient access, commercial 3rd-party flat fee tiers, certification add-on fees,
       no-records search fees, zero postage).
     - Statutory Ceiling Guard: Automatically detects if a configured clinic fee exceeds the
@@ -149,7 +149,7 @@ def calculate_mn_statutory_fees(
             statutory_ceiling=0.0,
         )
 
-    # Branch A: Clinic Policy Workplace Override (e.g. NORAN)
+    # Branch A: Clinic Policy Workplace Override (e.g. ST_JUDE_CLINIC)
     if active_profile_key != "STATUTORY" and ("third_party_flat_fee" in profile or profile.get("patient_free")):
         # Patient record access: 100% complimentary clinic waiver
         if clean_type == "patient" and profile.get("patient_free", True):

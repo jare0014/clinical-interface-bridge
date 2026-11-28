@@ -1,7 +1,7 @@
 """HIM Release of Information (ROI) & Subpoena Portal Service.
 
 Connects the unified :8086 St. Jude Clinical Portal to the SQLite WAL ROI engine
-(scripts/roi/) for Minnesota Statute § 144.292 deadlines, Subd. 6 & Noran Clinic
+(scripts/roi/) for Minnesota Statute § 144.292 deadlines, Subd. 6 & St. Jude Clinic
 fee schedules, pipeline status transitions, and HIPAA disclosure audit logging.
 """
 
@@ -121,7 +121,7 @@ class ROIPortalService:
             contact_name="Dr. Hannah Patel, MD",
         )
 
-        # 1. Expedited Attorney Subpoena (CRITICAL / near deadline, NORAN certified $40 flat fee)
+        # 1. Expedited Attorney Subpoena (CRITICAL / near deadline, ST_JUDE_CLINIC certified $40 flat fee)
         r1 = create_roi_request(
             conn,
             patient_id=pat_ids["MRN105955"],
@@ -143,10 +143,10 @@ class ROIPortalService:
             page_count=64,
             delivery_method="Mail / Paper",
             is_certified=True,
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
             actor="roi_billing_engine",
         )
-        update_request_status(conn, r1, "Invoiced", actor="roi_billing_engine", notes="NORAN flat + certification fee")
+        update_request_status(conn, r1, "Invoiced", actor="roi_billing_engine", notes="ST_JUDE_CLINIC flat + certification fee")
 
         # 2. Social Security Disability Appeal (Mandatory $0.00 MN Stat § 144.292 Subd. 6(c) waiver)
         r2 = create_roi_request(
@@ -203,7 +203,7 @@ class ROIPortalService:
             notes="Transmitted via direct HIE physician exchange",
         )
 
-        # 4. Patient Direct Electronic Access (STATUTORY $6.50 HIPAA cap vs NORAN $0.00)
+        # 4. Patient Direct Electronic Access (STATUTORY $6.50 HIPAA cap vs ST_JUDE_CLINIC $0.00)
         r4 = create_roi_request(
             conn,
             patient_id=pat_ids["MRN298678"],

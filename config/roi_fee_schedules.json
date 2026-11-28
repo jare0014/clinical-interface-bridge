@@ -1,7 +1,7 @@
 {
-  "NORAN": {
-    "name": "Noran Neurology Clinic Policy",
-    "description": "Noran clinical operations fee schedule overriding statutory per-page ceilings.",
+  "ST_JUDE_CLINIC": {
+    "name": "St. Jude Neurology Clinic Policy",
+    "description": "St. Jude Neurology Clinic operations fee schedule overriding statutory per-page ceilings.",
     "patient_free": true,
     "third_party_flat_fee": 20.00,
     "certification_fee": 20.00,

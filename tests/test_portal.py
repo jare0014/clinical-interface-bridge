@@ -526,7 +526,7 @@ class TestAthenaPracticePortal(unittest.TestCase):
                 self.assertIn("Calculated fee $60.30", create_resp.text)
                 self.assertIn("Twin Cities Counsel LLP", create_resp.text)
 
-                # Create a NORAN flat-fee request clamped or warned, plus public assistance $0.00 waiver
+                # Create a ST_JUDE_CLINIC flat-fee request clamped or warned, plus public assistance $0.00 waiver
                 waiver_resp = self.client.post(
                     "/api/roi/requests",
                     data={
@@ -536,7 +536,7 @@ class TestAthenaPracticePortal(unittest.TestCase):
                         "purpose_of_disclosure": "SSI Disability Appeal",
                         "delivery_method": "Electronic / Portal",
                         "page_count": "95",
-                        "workplace_profile": "NORAN",
+                        "workplace_profile": "ST_JUDE_CLINIC",
                         "is_public_assistance_appeal": "1",
                     },
                     follow_redirects=True,

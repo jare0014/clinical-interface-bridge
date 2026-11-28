@@ -38,8 +38,8 @@ DEFAULT_WORKPLACE_PROFILES: Dict[str, Dict[str, Any]] = {
         "charge_postage": True,
         "no_records_fee": 0.0,
     },
-    "NORAN": {
-        "name": "Noran Neurology Clinic Policy",
+    "ST_JUDE_CLINIC": {
+        "name": "St. Jude Neurology Clinic Policy",
         "patient_free": True,               # 100% complimentary patient access ($0.00)
         "third_party_flat_fee": 20.00,       # Commercial 3rd party flat rate ($20.00)
         "certification_fee": 20.00,          # Notarized affidavit / record certification ($20.00)

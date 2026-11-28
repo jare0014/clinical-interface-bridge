@@ -63,5 +63,6 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Private Dev Logs
+# Private Dev Logs & Docs
 *Dev Log*.md
+Docs/*.md

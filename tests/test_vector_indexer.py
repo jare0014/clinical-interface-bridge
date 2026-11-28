@@ -28,7 +28,7 @@ class TestVectorIndexerAndProviderFilter(unittest.TestCase):
         with self.assertRaises(ValueError):
             LocalVectorIndexer(ollama_url="http://external-cloud-server.org")
 
-        # Regression test for CIB-EGRESS-20261004: substring spoofing must be rejected
+        # Regression test: substring spoofing must be rejected
         with self.assertRaises(ValueError):
             LocalVectorIndexer(ollama_url="http://localhost.example.invalid:11434")
 

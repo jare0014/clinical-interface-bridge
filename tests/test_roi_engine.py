@@ -182,29 +182,29 @@ class TestMinnesotaStatutoryEngine(unittest.TestCase):
         self.assertEqual(result.postage_fee, 5.00)
         self.assertEqual(result.total_fee, 65.30)
 
-    def test_noran_clinic_policy_patient_complimentary(self):
-        """Noran clinic policy provides 100% complimentary record access for patients ($0.00)."""
+    def test_st_jude_clinic_policy_patient_complimentary(self):
+        """St. Jude clinic policy provides 100% complimentary record access for patients ($0.00)."""
         result = calculate_mn_statutory_fees(
             page_count=150,
             requestor_type="patient",
             delivery_method="Mail / Paper",
             postage_cost=12.50,
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
         )
         self.assertTrue(result.is_waived)
         self.assertEqual(result.total_fee, 0.0)
         self.assertEqual(result.postage_fee, 0.0)
-        self.assertIn("Noran Neurology Clinic Policy", result.waiver_reason)
+        self.assertIn("St. Jude Neurology Clinic Policy", result.waiver_reason)
         self.assertEqual(result.itemized_breakdown["rate_type"], "PATIENT_COMPLIMENTARY_ACCESS")
 
-    def test_noran_clinic_policy_third_party_flat_fee(self):
-        """Noran clinic policy charges third parties (attorneys/insurers) a flat $20.00 with zero postage."""
+    def test_st_jude_clinic_policy_third_party_flat_fee(self):
+        """St. Jude clinic policy charges third parties (attorneys/insurers) a flat $20.00 with zero postage."""
         result = calculate_mn_statutory_fees(
             page_count=75,
             requestor_type="insurance",
             delivery_method="Mail / Paper",
             postage_cost=8.50,
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
         )
         self.assertFalse(result.is_waived)
         self.assertEqual(result.retrieval_fee, 20.00)
@@ -213,13 +213,13 @@ class TestMinnesotaStatutoryEngine(unittest.TestCase):
         self.assertEqual(result.total_fee, 20.00)
         self.assertEqual(result.itemized_breakdown["rate_type"], "THIRD_PARTY_FLAT_FEE")
 
-    def test_noran_clinic_policy_third_party_certified_records(self):
-        """Noran clinic policy charges a $20 base fee plus $20 certification fee when certified records are requested."""
+    def test_st_jude_clinic_policy_third_party_certified_records(self):
+        """St. Jude clinic policy charges a $20 base fee plus $20 certification fee when certified records are requested."""
         result = calculate_mn_statutory_fees(
             page_count=50,
             requestor_type="attorney",
             is_certified=True,
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
         )
         self.assertFalse(result.is_waived)
         self.assertEqual(result.retrieval_fee, 20.00)  # Base flat fee
@@ -228,13 +228,13 @@ class TestMinnesotaStatutoryEngine(unittest.TestCase):
         self.assertTrue(result.itemized_breakdown["is_certified"])
         self.assertEqual(result.itemized_breakdown["certification_fee"], 20.00)
 
-    def test_noran_clinic_policy_third_party_no_records_found(self):
-        """Noran clinic policy charges third parties a flat $10.00 search fee when no records are found."""
+    def test_st_jude_clinic_policy_third_party_no_records_found(self):
+        """St. Jude clinic policy charges third parties a flat $10.00 search fee when no records are found."""
         result = calculate_mn_statutory_fees(
             page_count=0,
             requestor_type="attorney",
             no_records_found=True,
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
         )
         self.assertFalse(result.is_waived)
         self.assertEqual(result.retrieval_fee, 10.00)
@@ -248,7 +248,7 @@ class TestMinnesotaStatutoryEngine(unittest.TestCase):
             page_count=1,
             requestor_type="attorney",
             delivery_method="Electronic / Portal",
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
             clamp_to_statutory_ceiling=False,
         )
         # Configured fee is $20.00, but statutory ceiling for 1 page is $10.00 retrieval + $1.56 page fee = $11.56
@@ -263,7 +263,7 @@ class TestMinnesotaStatutoryEngine(unittest.TestCase):
             page_count=1,
             requestor_type="attorney",
             delivery_method="Electronic / Portal",
-            workplace_profile="NORAN",
+            workplace_profile="ST_JUDE_CLINIC",
             clamp_to_statutory_ceiling=True,
         )
         self.assertEqual(result.total_fee, 11.56)

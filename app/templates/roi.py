@@ -1,7 +1,7 @@
 """AthenaPractice HIM Release of Information (ROI) & Subpoena Portal Views.
 
 Renders the Minnesota Statute § 144.292 statutory deadline countdown dashboard,
-Subd. 6 & HIPAA electronic / Noran workplace fee calculator, pipeline status
+Subd. 6 & HIPAA electronic / St. Jude Clinic workplace fee calculator, pipeline status
 transitions, and immutable disclosures_audit_log ledger.
 """
 
@@ -234,7 +234,7 @@ def render_roi_page(
               <label>Fee Schedule Profile</label>
               <select name="workplace_profile">
                 <option value="STATUTORY">STATUTORY (MN § 144.292 Max)</option>
-                <option value="NORAN">St. Jude Clinic Flat-Fee Policy</option>
+                <option value="ST_JUDE_CLINIC">St. Jude Clinic Flat-Fee Policy</option>
               </select>
             </div>
           </div>
