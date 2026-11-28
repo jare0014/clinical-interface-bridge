@@ -1,5 +1,14 @@
 # 🏥 Clinical Interface Bridge (`clinical-interface-bridge`)
 
+A **personal sandbox using synthetic records** for exploring HL7 v2.5.1 MLLP integration, FHIR R4 normalization, C-CDA reconciliation, pre-visit scheduling, and Health Information Management (HIM) Release of Information (ROI) workflows in a unified **St. Jude Clinical EHR & Mock HIE Portal (`:8086`)**.
+
+> 🎥 **Live Demo Walkthrough:** [Watch the Clinical Interface Bridge Demo Video (MP4)](Docs/assets/clinical_interface_bridge_demo.mp4) showcasing the St. Jude EHR clinical desktop, CPOE order fulfillment, HIE wire audit, and C-CDA reconciliation workflows.
+
+### 🧪 Lab-Result Walkthrough (`CPOE Order -> MLLP ORU^R01 -> FHIR Flowsheet`)
+1. Open the **St. Jude Clinical EHR Portal** (`http://localhost:8086/chart`) and place a CPOE lab order (e.g., *Basic Metabolic Panel* or *Neurology ASM & Electrolyte Panel*) via **Create Order (CPOE)** (`POST /api/hie/lab`).
+2. Track the pending `ORM^O01` order under **Pending Orders & Outside Results** (`/chart/orders`), then fulfill it either via the ~8-second simulated LIS turnaround (`ORU^R01` over MLLP TCP `:6662`), by clicking **Check QIE for Order Result** (`POST /api/hie/orders/{order_id}/fulfill`), or by transmitting a lab feed from **HIE Wire Audit** (`/hie/audit`).
+3. **Mirth Connect Channel 2 (`:6662`)** frames and validates the `ORU^R01` message, returns a synchronous `MSA|AA` ACK, flags panic values (`HH`/`LL`/`HU`), and posts normalized FHIR R4 `Observation` resources to **HAPI FHIR (`:8082`)** while filing a `DOC-<order_id>` source report in **Clinic Encounters & Docs** and updating the patient's LOINC **Flowsheet / Labs** (`/chart/flowsheet`).
+
 [![HL7 v2.5.1](https://img.shields.io/badge/HL7-v2.5.1-blue.svg)](https://www.hl7.org/)
 [![FHIR R4](https://img.shields.io/badge/FHIR-R4-firebrick.svg)](https://hl7.org/fhir/R4/)
 [![NextGen Connect](https://img.shields.io/badge/NextGen-Mirth_Connect_4.5.2-brightgreen.svg)](https://www.nextgen.com/)
@@ -8,9 +17,7 @@
 [![Tests](https://img.shields.io/badge/Tests-84%2F84_Passing-2EA44F)](#%EF%B8%8F-automated-testing--verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A containerized clinical integration pipeline, specialty intake & pre-visit scheduling suite, and Health Information Management (HIM) Release of Information (ROI) platform built on **NextGen Connect (Mirth Connect 4.5.2)**, **HAPI FHIR JPA Server (R4)**, **Python 3 / FastAPI**, and **SQLite WAL**. It ingests synthetic HL7 v2.5.1 `ADT^A01`/`A08` and `ORU^R01` messages over **MLLP (Minimal Lower Layer Protocol)** TCP sockets, transforms clinical semantics into normalized HL7 FHIR R4 `Patient` and `Observation` resources with synchronous `MSA|AA` / `AE` / `AR` handshakes, reconciles external **C-CDA R2.1** documents via **PIX/PDQ MPI** crosswalks and a loopback-restricted SQLite vector store, executes 2-business-day QIE pre-visit sweeps, tracks statutory Minn. Stat. § 144.292 ROI/subpoena requests, and surfaces all workflows in a unified **St. Jude Clinical EHR & Mock HIE Portal (`:8086`)**.
-
-> 🎥 **Live Walkthrough:** [Watch the Clinical Interface Bridge Demo Video (MP4)](Docs/assets/clinical_interface_bridge_demo.mp4) showcasing the St. Jude EHR clinical desktop, CPOE order fulfillment, HIE wire audit, and C-CDA reconciliation workflows.
+Built on **NextGen Connect (Mirth Connect 4.5.2)**, **HAPI FHIR JPA Server (R4)**, **Python 3 / FastAPI**, and **SQLite WAL**, this sandbox ingests synthetic HL7 v2.5.1 `ADT^A01`/`A08` and `ORU^R01` messages over **MLLP** TCP sockets, transforms clinical semantics into normalized HL7 FHIR R4 `Patient` and `Observation` resources with synchronous `MSA|AA` / `AE` / `AR` handshakes, reconciles external **C-CDA R2.1** documents via **PIX/PDQ MPI** crosswalks and a loopback-restricted SQLite vector store, executes 2-business-day QIE pre-visit sweeps, and tracks statutory Minn. Stat. § 144.292 ROI/subpoena requests.
 
 ---
 
@@ -94,7 +101,7 @@ flowchart TD
    - Filters upcoming clinic schedules 2 business days ahead to scheduled `NEW CONSULT` appointments (excluding follow-ups and cancellations), runs the PIX/PDQ + QIE external C-CDA patient-walk through `CCDAParser` + `LocalVectorIndexer` + `ProviderFilterEngine`, and stages idempotent `Outside records - pre-visit` drafts into `medical-records-review`.
    - Includes the OAuth 2.0 Client Credentials adapter for athenahealth athenaOne Preview REST Sandbox (`195900`) and unindexed referral document tracking (`scripts/athena_ops/`).
 5. **Minnesota Statute § 144.292 Release of Information (ROI) & Subpoena Engine (`/roi`, [`scripts/roi/`](scripts/roi/__init__.py), [`scripts/roi_db.py`](scripts/roi_db.py))**:
-   - Concurrent **SQLite WAL** schema (`patients`, `requestors`, `roi_requests`, `disclosures_audit_log`) with foreign-key enforcement, 30-day / 15-day statutory deadline urgency tiers (`OVERDUE`, `CRITICAL`, `WARNING`, `NORMAL`), Minn. Stat. § 144.292 Subd. 6 & HIPAA $6.50 electronic fee engine, mandatory $0.00 public assistance / continuing-care waivers, clinic flat-fee policy overrides (`ST_JUDE_CLINIC` profile) with statutory ceiling compliance guard, and full `/roi` portal pipeline management.
+   - Concurrent **SQLite WAL** schema (`patients`, `requestors`, `roi_requests`, `disclosures_audit_log`) with foreign-key enforcement, 30-day / 15-day statutory deadline urgency tiers (`OVERDUE`, `CRITICAL`, `WARNING`, `NORMAL`), Minn. Stat. § 144.292 Subd. 6 & HIPAA $6.50 electronic fee engine, mandatory $0.00 public assistance / continuing-care waivers, configurable clinic fee schedule overrides with statutory ceiling compliance guard, and full `/roi` portal pipeline management.
 
 ---
 
